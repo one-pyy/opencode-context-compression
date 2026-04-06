@@ -122,7 +122,7 @@ test("reminder service returns no artifact before thresholds are crossed", async
   });
 });
 
-test("reminder counter repeatEvery changes when soft reminders are due", async () => {
+test("reminder cadence is token-based and still anchors to the latest crossed soft milestone", async () => {
   await withTempStore(async (store) => {
     const repeatedTokenText = "token rich content ".repeat(8).trim();
     const messages = [
@@ -165,7 +165,7 @@ test("reminder counter repeatEvery changes when soft reminders are due", async (
       cadence: {
         hsoft: 40,
         hhard: 99,
-        softRepeatEveryTokens: 3,
+        softRepeatEveryTokens: 200,
         hardRepeatEveryTokens: 1,
       },
       texts,
@@ -175,7 +175,7 @@ test("reminder counter repeatEvery changes when soft reminders are due", async (
     assert.equal(dueReminder?.severity, "soft");
     assert.equal(dueReminder?.anchorHostMessageID, "user-2");
     assert.equal(skippedReminder?.severity, "soft");
-    assert.equal(skippedReminder?.anchorHostMessageID, "user-2");
+    assert.equal(skippedReminder?.anchorHostMessageID, "assistant-1");
   });
 });
 

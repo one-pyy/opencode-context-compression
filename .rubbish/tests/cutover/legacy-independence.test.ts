@@ -21,11 +21,13 @@ import type {
   TransformPart,
 } from "../../src/seams/noop-observation.js";
 import {
+  appendReplayFirstCompressionMark,
   CANONICAL_CONTRACT_FILES,
   collectAuditHits,
   formatAuditHits,
   listRepoFiles,
   PLUGIN_ENTRY_PATH,
+  syncCanonicalTranscript,
 } from "./cutover-test-helpers.js";
 
 type ChatParamsInput = Parameters<NonNullable<Hooks["chat.params"]>>[0];
@@ -114,26 +116,7 @@ test("canonical execution does not require old provider DCP fields", async () =>
       createTextPart("tool-1", richToolText),
     ]),
   ] as const;
-  const sessionHistory = [
-    ...canonicalMessages,
-    createEnvelope(
-      createMessage({
-        id: "assistant-mark-call-1",
-        role: "assistant",
-        created: 4,
-      }),
-      [
-        createTextPart(
-          "assistant-mark-call-1",
-          "m_history_seed_1",
-        ),
-      ],
-    ),
-    createEnvelope(
-      createMessage({ id: "user-trigger-1", role: "user", created: 5 }),
-      [createTextPart("user-trigger-1", "please continue")],
-    ),
-  ] as const;
+  const sessionHistory = canonicalMessages.map((message) => structuredClone(message));
   const legacyRuntimeConfigPath = join(
     pluginDirectory,
     "config",
@@ -200,74 +183,88 @@ test("canonical execution does not require old provider DCP fields", async () =>
       /dcp-runtime-events\.jsonl/u,
     );
 
-    const initialProjection = {
-      messages: canonicalMessages.map((message) => structuredClone(message)),
-    } satisfies MessagesTransformOutput;
-    await transform({}, initialProjection);
-
-    const projectedMessages = initialProjection.messages;
-    const startVisibleMessageID = readVisibleMessageID(projectedMessages[1]);
-    const endVisibleMessageID = readVisibleMessageID(projectedMessages[2]);
-
-    const toolOutput = await compressionMark.execute(
-      {
-        contractVersion: "v1",
-        mode: "compact",
-        target: {
-          startVisibleMessageID,
-          endVisibleMessageID,
-        },
-      },
-      createToolContext({
-        pluginDirectory,
-        sessionID,
-        messageID: "assistant-mark-call-1",
-        messages: projectedMessages,
-      }),
-    );
-    assert.match(toolOutput, /^m_[0-9a-f]{32}$/u);
-
-    const chatParamsOutput = createChatParamsOutput();
-    await scheduler(
-      createChatParamsInput(sessionID, "user-trigger-1"),
-      chatParamsOutput,
-    );
-    assertNoLegacyProviderFields(chatParamsOutput.options);
-
-    const store = createSqliteSessionStateStore({
+    const replayStore = createSqliteSessionStateStore({
       pluginDirectory,
       sessionID,
     });
-
     try {
-      assert.equal(
-        store.getMarkByToolCallMessageID("assistant-mark-call-1")?.markID,
-        toolOutput,
+      const initialProjection = {
+        messages: canonicalMessages.map((message) => structuredClone(message)),
+      } satisfies MessagesTransformOutput;
+      await transform({}, initialProjection);
+
+      const replayMark = await appendReplayFirstCompressionMark({
+        pluginDirectory,
+        store: replayStore,
+        sessionID,
+        transcript: sessionHistory,
+        messageID: "assistant-mark-call-1",
+        messageCreatedAtMs: 4,
+        mode: "compact",
+        startHostMessageID: "assistant-1",
+        endHostMessageID: "tool-1",
+        hooks,
+        compressionMarkTool: compressionMark,
+      });
+      const toolOutput = replayMark.markID;
+      assert.match(toolOutput, /^m_[0-9a-f]{32}$/u);
+      sessionHistory.splice(
+        0,
+        sessionHistory.length,
+        ...replayMark.transcriptAfterCall.map((message) => structuredClone(message)),
+        createEnvelope(
+          createMessage({ id: "user-trigger-1", role: "user", created: 5 }),
+          [createTextPart("user-trigger-1", "please continue")],
+        ),
       );
-      const replacement = store.findLatestCommittedReplacementForMark(
-        toolOutput,
+
+      syncCanonicalTranscript({
+        store: replayStore,
+        transcript: sessionHistory,
+        revision: "rev-legacy-independence-final",
+        syncedAtMs: 5,
+      });
+
+      const chatParamsOutput = createChatParamsOutput();
+      await scheduler(
+        createChatParamsInput(sessionID, "user-trigger-1"),
+        chatParamsOutput,
       );
-      assert.equal(replacement?.contentText, "Compressed summary.");
-      assert.equal(
-        store.getMarkByToolCallMessageID("assistant-mark-call-1")?.status,
-        "consumed",
+      assertNoLegacyProviderFields(chatParamsOutput.options);
+
+      const verificationStore = createSqliteSessionStateStore({
+        pluginDirectory,
+        sessionID,
+      });
+
+      try {
+        const replacement = verificationStore.findLatestCommittedReplacementForMark(
+          toolOutput,
+        );
+        assert.equal(replacement?.contentText, "Compressed summary.");
+        assert.equal(
+          verificationStore.getReplacementResultGroup(toolOutput)?.primaryMarkID,
+          toolOutput,
+        );
+      } finally {
+        verificationStore.close();
+      }
+
+      const finalProjection = {
+        messages: sessionHistory.map((message) => structuredClone(message)),
+      } satisfies MessagesTransformOutput;
+      await transform({}, finalProjection);
+
+      const projectedTexts = finalProjection.messages.map(readText);
+      assert.ok(
+        projectedTexts.some((text) =>
+          /^\[referable_[^\]]+\] Compressed summary\.$/u.test(text),
+        ),
+        `expected projected messages to include the committed replacement, received: ${projectedTexts.join(" | ")}`,
       );
     } finally {
-      store.close();
+      replayStore.close();
     }
-
-    const finalProjection = {
-      messages: sessionHistory.map((message) => structuredClone(message)),
-    } satisfies MessagesTransformOutput;
-    await transform({}, finalProjection);
-
-    const projectedTexts = finalProjection.messages.map(readText);
-    assert.ok(
-      projectedTexts.some((text) =>
-        /^\[referable_[^\]]+\] Compressed summary\.$/u.test(text),
-      ),
-      `expected projected messages to include the committed replacement, received: ${projectedTexts.join(" | ")}`,
-    );
   } finally {
     await rm(pluginDirectory, { recursive: true, force: true });
   }
@@ -429,25 +426,6 @@ function createChatParamsOutput(): ChatParamsOutput {
   };
 }
 
-function createToolContext(input: {
-  readonly pluginDirectory: string;
-  readonly sessionID: string;
-  readonly messageID: string;
-  readonly messages: readonly TransformEnvelope[];
-}) {
-  return {
-    sessionID: input.sessionID,
-    messageID: input.messageID,
-    agent: "main",
-    directory: input.pluginDirectory,
-    worktree: input.pluginDirectory,
-    abort: new AbortController().signal,
-    metadata() {},
-    async ask() {},
-    messages: input.messages,
-  };
-}
-
 function createEnvelope(
   info: TransformMessage,
   parts: TransformPart[],
@@ -504,20 +482,4 @@ function readText(message: TransformEnvelope): string {
     ?.text === "string"
     ? ((textPart as TransformPart & { text: string }).text ?? "")
     : "";
-}
-
-function readVisibleMessageID(message: TransformEnvelope | undefined): string {
-  const text = message ? readText(message) : undefined;
-  const match =
-    typeof text === "string"
-      ? /^\[(?:protected|referable|compressible)_([^\]]+)\]/u.exec(text)
-      : null;
-  const visibleMessageID = match?.[1];
-  if (typeof visibleMessageID !== "string" || visibleMessageID.length === 0) {
-    throw new Error(
-      `Unable to read visible message id from projected text '${String(text)}'.`,
-    );
-  }
-
-  return visibleMessageID;
 }

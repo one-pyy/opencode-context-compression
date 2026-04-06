@@ -10,7 +10,6 @@ import {
   type CompactionRunnerTransport,
 } from "../../src/compaction/runner.js";
 import { computeVisibleChecksum } from "../../src/identity/visible-sequence.js";
-import { persistMark } from "../../src/marks/mark-service.js";
 import { createMessagesTransformHook } from "../../src/projection/messages-transform.js";
 import {
   createSqliteSessionStateStore,
@@ -22,11 +21,20 @@ import type {
   TransformMessage,
   TransformPart,
 } from "../../src/seams/noop-observation.js";
+import {
+  appendReplayFirstCompressionMark,
+  createCompressionMarkToolForTest,
+  syncCanonicalTranscript,
+} from "../cutover/cutover-test-helpers.js";
 
-test("allowDelete=true delete-style behavior commits through the same replacement framework, projects a delete notice, and persists SQLite sidecar state", async () => {
+test("allowDelete=true delete-style behavior uses live delete admission, commits executionMode=delete, and projects a replay-backed delete notice", async () => {
   await withTempEnvironment(
     async ({ projectDirectory, lockDirectory, store, clock }) => {
-      const canonicalMessages = [
+      const deleteAllowedMarkTool = await createCompressionMarkToolForTest({
+        pluginDirectory: projectDirectory,
+        isDeleteModeAllowed: () => true,
+      });
+      const sourceTranscript = [
         createEnvelope(
           createMessage({ id: "user-1", role: "user", created: 1 }),
           [createTextPart("user-1", "alpha")],
@@ -35,27 +43,31 @@ test("allowDelete=true delete-style behavior commits through the same replacemen
           createMessage({ id: "assistant-1", role: "assistant", created: 2 }),
           [createTextPart("assistant-1", "beta")],
         ),
-        createEnvelope(
-          createMessage({ id: "mark-tool-1", role: "tool", created: 3 }),
-          [createTextPart("mark-tool-1", "mark: delete")],
-        ),
+      ];
+      const deleteMark = await appendReplayFirstCompressionMark({
+        pluginDirectory: projectDirectory,
+        store,
+        sessionID: store.sessionID,
+        transcript: sourceTranscript,
+        messageID: "assistant-mark-call-1",
+        messageCreatedAtMs: 3,
+        mode: "delete",
+        startHostMessageID: "user-1",
+        endHostMessageID: "assistant-1",
+        compressionMarkTool: deleteAllowedMarkTool,
+      });
+      const canonicalMessages = [
+        ...deleteMark.transcriptAfterCall,
         createEnvelope(
           createMessage({ id: "assistant-2", role: "assistant", created: 4 }),
           [createTextPart("assistant-2", "omega")],
         ),
       ];
-
-      syncMessages(store, clock, canonicalMessages);
-      persistMark({
+      syncCanonicalTranscript({
         store,
-        markID: "mark-delete-1",
-        toolCallMessageID: "mark-tool-1",
-        allowDelete: true,
-        createdAtMs: clock.tick(),
-        sourceMessages: [
-          { hostMessageID: "user-1" },
-          { hostMessageID: "assistant-1" },
-        ],
+        transcript: canonicalMessages,
+        revision: `rev-${clock.tick()}`,
+        syncedAtMs: clock.current,
       });
 
       const result = await runCompactionBatch({
@@ -106,30 +118,23 @@ test("allowDelete=true delete-style behavior commits through the same replacemen
       assert.deepEqual(
         querySqlite(
           store.databasePath,
-          "SELECT allow_delete || '|' || execution_mode || '|' || status || '|' || COALESCE(content_text, '') FROM replacements ORDER BY replacement_id;",
+          "SELECT execution_mode || '|' || status || '|' || COALESCE(content_text, '') FROM replacements ORDER BY replacement_id;",
         ),
-        ["1|delete|committed|Deleted source span notice."],
+        ["delete|committed|Deleted source span notice."],
       );
       assert.deepEqual(
         querySqlite(
           store.databasePath,
-          "SELECT snapshot_kind || '|' || allow_delete || '|' || source_count FROM source_snapshots ORDER BY snapshot_kind, snapshot_id;",
+          "SELECT primary_mark_id || '|' || execution_mode || '|' || completeness || '|' || item_count FROM replacement_result_groups ORDER BY committed_at_ms;",
         ),
-        ["mark|1|2", "replacement|1|2"],
+        [`${deleteMark.markID}|delete|complete|1`],
       );
       assert.deepEqual(
         querySqlite(
           store.databasePath,
-          "SELECT replacements.execution_mode || '|' || replacement_mark_links.link_kind FROM replacements JOIN replacement_mark_links ON replacements.replacement_id = replacement_mark_links.replacement_id ORDER BY replacements.replacement_id;",
+          "SELECT mark_id || '|' || link_kind FROM replacement_result_group_marks ORDER BY mark_id;",
         ),
-        ["delete|consumed"],
-      );
-      assert.deepEqual(
-        querySqlite(
-          store.databasePath,
-          "SELECT mark_id || '|' || status FROM marks ORDER BY mark_id;",
-        ),
-        ["mark-delete-1|consumed"],
+        [`${deleteMark.markID}|primary`],
       );
     },
   );
@@ -160,26 +165,6 @@ async function withTempEnvironment(
     store.close();
     await rm(projectDirectory, { recursive: true, force: true });
   }
-}
-
-function syncMessages(
-  store: SqliteSessionStateStore,
-  clock: ReturnType<typeof createClock>,
-  messages: readonly TransformEnvelope[],
-): void {
-  store.syncCanonicalHostMessages({
-    revision: `rev-${clock.tick()}`,
-    syncedAtMs: clock.current,
-    messages: messages.map((message) => ({
-      hostMessageID: message.info.id,
-      canonicalMessageID: message.info.id,
-      role: message.info.role,
-      hostCreatedAtMs:
-        typeof message.info.time?.created === "number"
-          ? message.info.time.created
-          : undefined,
-    })),
-  });
 }
 
 function createSafeTransport(
@@ -284,7 +269,7 @@ function querySqlite(databasePath: string, query: string): string[] {
 }
 
 function createClock() {
-  let current = 0;
+  let current = Date.now() + 60_000;
 
   return {
     get current() {

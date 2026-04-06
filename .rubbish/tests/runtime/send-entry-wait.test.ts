@@ -5,7 +5,6 @@ import { join } from "node:path";
 import test from "node:test";
 
 import { freezeCurrentCompactionBatch } from "../../src/marks/batch-freeze.js";
-import { persistMark } from "../../src/marks/mark-service.js";
 import {
   acquireSessionFileLock,
   releaseSessionFileLock,
@@ -20,11 +19,20 @@ import {
   createSqliteSessionStateStore,
   type SqliteSessionStateStore,
 } from "../../src/state/store.js";
+import type {
+  TransformEnvelope,
+  TransformMessage,
+  TransformPart,
+} from "../../src/seams/noop-observation.js";
+import { appendReplayFirstCompressionMark } from "../cutover/cutover-test-helpers.js";
 
 test("ordinary chat waits at send-entry while unrelated tools still run and resumes when the active batch succeeds", async () => {
   await withTempEnvironment(
-    async ({ pluginDirectory, lockDirectory, store }) => {
-      seedMarkSet(store, ["mark-1", "mark-2"]);
+    async ({ pluginDirectory, lockDirectory, store, transcript }) => {
+      await appendReplayMarks(pluginDirectory, store, transcript, [
+        { messageID: "assistant-mark-call-1", created: 3, mode: "compact", hostMessageID: "src-1" },
+        { messageID: "assistant-mark-call-2", created: 4, mode: "compact", hostMessageID: "src-2" },
+      ]);
       const frozen = await freezeCurrentCompactionBatch({
         store,
         lockDirectory,
@@ -90,8 +98,10 @@ test("ordinary chat waits at send-entry while unrelated tools still run and resu
 
 test("ordinary chat stops waiting once the active batch reaches terminal failure", async () => {
   await withTempEnvironment(
-    async ({ pluginDirectory, lockDirectory, store }) => {
-      seedMarkSet(store, ["mark-1"]);
+    async ({ pluginDirectory, lockDirectory, store, transcript }) => {
+      await appendReplayMarks(pluginDirectory, store, transcript, [
+        { messageID: "assistant-mark-call-1", created: 3, mode: "compact", hostMessageID: "src-1" },
+      ]);
       const frozen = await freezeCurrentCompactionBatch({
         store,
         lockDirectory,
@@ -141,8 +151,10 @@ test("ordinary chat stops waiting once the active batch reaches terminal failure
 
 test("ordinary chat treats an unlocked but still-running batch as a manual clear instead of a synthetic success", async () => {
   await withTempEnvironment(
-    async ({ pluginDirectory, lockDirectory, store }) => {
-      seedMarkSet(store, ["mark-1"]);
+    async ({ pluginDirectory, lockDirectory, store, transcript }) => {
+      await appendReplayMarks(pluginDirectory, store, transcript, [
+        { messageID: "assistant-mark-call-1", created: 3, mode: "compact", hostMessageID: "src-1" },
+      ]);
       const frozen = await freezeCurrentCompactionBatch({
         store,
         lockDirectory,
@@ -243,10 +255,13 @@ test("ordinary chat returns immediately from persisted failed lock state without
   );
 });
 
-test("compression_mark remains allowed during lock while blocked internal execution stays out and late marks do not mutate the frozen batch", async () => {
+test("compression_mark remains allowed during lock while blocked internal execution stays out and late replayable mark ids do not mutate the frozen batch", async () => {
   await withTempEnvironment(
-    async ({ pluginDirectory, lockDirectory, store }) => {
-      seedMarkSet(store, ["mark-1", "mark-2"]);
+    async ({ pluginDirectory, lockDirectory, store, transcript }) => {
+      const marks = await appendReplayMarks(pluginDirectory, store, transcript, [
+        { messageID: "assistant-mark-call-1", created: 3, mode: "compact", hostMessageID: "src-1" },
+        { messageID: "assistant-mark-call-2", created: 4, mode: "compact", hostMessageID: "src-2" },
+      ]);
       const frozen = await freezeCurrentCompactionBatch({
         store,
         lockDirectory,
@@ -285,23 +300,25 @@ test("compression_mark remains allowed during lock while blocked internal execut
           error.toolName === "compression_run_internal",
       );
 
-      persistMark({
+      await appendReplayMarks(
+        pluginDirectory,
         store,
-        markID: "mark-3",
-        toolCallMessageID: "mark-tool-3",
-        allowDelete: false,
-        sourceMessages: [{ hostMessageID: "src-1" }],
-      });
+        marks[marks.length - 1]!.transcriptAfterCall,
+        [
+          {
+            messageID: "assistant-mark-call-3",
+            created: 5,
+            mode: "compact",
+            hostMessageID: "src-1",
+          },
+        ],
+      );
 
       assert.deepEqual(
         store
           .listCompactionBatchMarks(frozen.persistedBatch.batchID)
           .map((member) => member.markID),
-        ["mark-1", "mark-2"],
-      );
-      assert.deepEqual(
-        store.listMarks({ status: "active" }).map((mark) => mark.markID),
-        ["mark-1", "mark-2", "mark-3"],
+        marks.map((mark) => mark.markID),
       );
 
       await releaseSessionFileLock({
@@ -312,45 +329,35 @@ test("compression_mark remains allowed during lock while blocked internal execut
   );
 });
 
-function seedMarkSet(
+async function appendReplayMarks(
+  pluginDirectory: string,
   store: SqliteSessionStateStore,
-  markIDs: readonly string[],
-): void {
-  store.syncCanonicalHostMessages({
-    revision: "rev-send-entry",
-    messages: [
-      hostMessage("src-1", "canon-src-1", "assistant"),
-      hostMessage("src-2", "canon-src-2", "tool"),
-      hostMessage("mark-tool-1", "canon-mark-tool-1", "tool"),
-      hostMessage("mark-tool-2", "canon-mark-tool-2", "tool"),
-      hostMessage("mark-tool-3", "canon-mark-tool-3", "tool"),
-    ],
-  });
-
-  markIDs.forEach((markID, index) => {
-    persistMark({
-      store,
-      markID,
-      toolCallMessageID: `mark-tool-${index + 1}`,
-      allowDelete: false,
-      sourceMessages:
-        index % 2 === 0
-          ? [{ hostMessageID: "src-1" }]
-          : [{ hostMessageID: "src-2" }],
-    });
-  });
-}
-
-function hostMessage(
-  hostMessageID: string,
-  canonicalMessageID: string,
-  role: string,
+  transcript: readonly TransformEnvelope[],
+  markInputs: readonly {
+    messageID: string;
+    created: number;
+    mode: "compact" | "delete";
+    hostMessageID: string;
+  }[],
 ) {
-  return {
-    hostMessageID,
-    canonicalMessageID,
-    role,
-  };
+  const results = [];
+  let currentTranscript = transcript;
+  for (const input of markInputs) {
+    const result = await appendReplayFirstCompressionMark({
+      pluginDirectory,
+      store,
+      sessionID: store.sessionID,
+      transcript: currentTranscript,
+      messageID: input.messageID,
+      messageCreatedAtMs: input.created,
+      mode: input.mode,
+      startHostMessageID: input.hostMessageID,
+    });
+    results.push(result);
+    currentTranscript = result.transcriptAfterCall;
+  }
+
+  return results;
 }
 
 async function withTempEnvironment(
@@ -358,6 +365,7 @@ async function withTempEnvironment(
     pluginDirectory: string;
     lockDirectory: string;
     store: SqliteSessionStateStore;
+    transcript: readonly TransformEnvelope[];
   }) => Promise<void>,
 ): Promise<void> {
   const pluginDirectory = await mkdtemp(
@@ -368,13 +376,58 @@ async function withTempEnvironment(
     pluginDirectory,
     sessionID: "test-session",
   });
+  const transcript = [
+    createEnvelope(
+      createMessage({ id: "src-1", role: "assistant", created: 1 }),
+      [createTextPart("src-1", "alpha")],
+    ),
+    createEnvelope(
+      createMessage({ id: "src-2", role: "tool", created: 2 }),
+      [createTextPart("src-2", "beta")],
+    ),
+  ] as const;
 
   try {
-    await run({ pluginDirectory, lockDirectory, store });
+    await run({ pluginDirectory, lockDirectory, store, transcript });
   } finally {
     store.close();
     await rm(pluginDirectory, { recursive: true, force: true });
   }
+}
+
+function createEnvelope(
+  info: TransformMessage,
+  parts: TransformPart[],
+): TransformEnvelope {
+  return { info, parts };
+}
+
+function createMessage(input: {
+  readonly id: string;
+  readonly role: string;
+  readonly created: number;
+}): TransformMessage {
+  return {
+    id: input.id,
+    sessionID: "test-session",
+    role: input.role,
+    agent: "main",
+    model: {
+      providerID: "provider-1",
+      modelID: "gpt-5",
+    },
+    time: { created: input.created },
+  } as TransformMessage;
+}
+
+function createTextPart(messageID: string, text: string): TransformPart {
+  return {
+    id: `${messageID}:part`,
+    sessionID: "test-session",
+    messageID,
+    type: "text",
+    text,
+  } as TransformPart;
 }
 
 async function delay(ms: number): Promise<void> {

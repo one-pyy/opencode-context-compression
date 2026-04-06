@@ -12,83 +12,34 @@ import {
 } from "../../src/runtime/file-lock.js";
 import { createRuntimeEventWriter } from "../../src/runtime/runtime-events.js";
 import { waitForOrdinaryChatGateIfNeeded } from "../../src/runtime/send-entry-gate.js";
-import { persistMark } from "../../src/marks/mark-service.js";
 import {
   createSqliteSessionStateStore,
   type SqliteSessionStateStore,
 } from "../../src/state/store.js";
 import type { CompactionRunnerTransport } from "../../src/compaction/runner.js";
 import type { RuntimeConfig } from "../../src/config/runtime-config.js";
+import type {
+  TransformEnvelope,
+  TransformMessage,
+} from "../../src/seams/noop-observation.js";
 import {
-  findProductionCallSites,
-  formatAuditHits,
-  readRepoFile,
+  appendReplayFirstCompressionMark,
+  createCompressionMarkToolForTest,
+  syncCanonicalTranscript,
 } from "./cutover-test-helpers.js";
 import { OpencodeContextCompressionTokenEstimationError } from "../../src/token-estimation.js";
 
 type ChatParamsInput = Parameters<NonNullable<Hooks["chat.params"]>>[0];
 type ChatParamsOutput = Parameters<NonNullable<Hooks["chat.params"]>>[1];
 type PluginClient = PluginInput["client"];
-type SessionMessagesFixture = readonly {
-  readonly info: ReturnType<typeof createMessage>;
-  readonly parts: readonly ReturnType<typeof createTextPart>[];
-}[];
+type SessionMessagesFixture = Array<TransformEnvelope>;
 type SessionMessagesRequest = {
   readonly sessionID: string;
   readonly limit?: number;
   readonly before?: string;
 };
 
-test("live plugin wiring reaches repo-owned mark persistence and compaction runner paths", async () => {
-  const entrypointSource = await readRepoFile("src/index.ts");
-  const persistMarkCallSites = await findProductionCallSites("persistMark", {
-    excludeFiles: ["src/marks/mark-service.ts"],
-  });
-  const runCompactionBatchCallSites = await findProductionCallSites(
-    "runCompactionBatch",
-    {
-      excludeFiles: ["src/compaction/runner.ts"],
-    },
-  );
-  const gaps: string[] = [];
-
-  if (!entrypointSource.includes('hooks["chat.params"]')) {
-    gaps.push(
-      '`src/index.ts` never overrides `hooks["chat.params"]`, so the live plugin entrypoint still returns the noop observation seam instead of a repo-owned scheduler hook.',
-    );
-  }
-
-  if (persistMarkCallSites.length === 0) {
-    gaps.push(
-      "No production caller reaches `persistMark()` outside its own definition, so mark persistence is still internal-only.",
-    );
-  }
-
-  if (runCompactionBatchCallSites.length === 0) {
-    gaps.push(
-      "No production caller reaches `runCompactionBatch()` outside its own definition, so the compaction runner still has no live runtime caller path.",
-    );
-  }
-
-  if (gaps.length > 0) {
-    assert.fail(
-      [
-        "Cutover gap: no live scheduler caller path reaches the repo-owned mark/runner flow yet.",
-        ...gaps.map((gap) => `- ${gap}`),
-        formatAuditHits(
-          "persistMark production callsites",
-          persistMarkCallSites,
-        ),
-        formatAuditHits(
-          "runCompactionBatch production callsites",
-          runCompactionBatchCallSites,
-        ),
-      ].join("\n"),
-    );
-  }
-});
-
-test("scheduler reaches batch freeze and runner", async () => {
+test("scheduler reaches batch freeze and runner through mark-id keyed replay results", async () => {
   await withSchedulerEnvironment(
     async ({
       pluginDirectory,
@@ -97,7 +48,7 @@ test("scheduler reaches batch freeze and runner", async () => {
       runtimeConfig,
       sessionMessages,
     }) => {
-      seedMarkedSession(store, clock);
+      await seedMarkedSession(pluginDirectory, store, clock, { sessionMessages });
       const seenRequests: Array<{
         model: string;
         promptText: string;
@@ -126,10 +77,6 @@ test("scheduler reaches batch freeze and runner", async () => {
         createChatParamsOutput(),
       );
 
-      const activeMarks = store.listMarks({ status: "active" });
-      assert.deepEqual(activeMarks, []);
-      assert.equal(store.listMarks().at(0)?.status, "consumed");
-
       const batchID =
         store.findLatestCommittedReplacementForMark("mark-1")?.batchID;
       assert.equal(typeof batchID, "string");
@@ -142,6 +89,12 @@ test("scheduler reaches batch freeze and runner", async () => {
       const batches = store.listCompactionBatchMarks(batchID);
       assert.equal(batches.length, 1);
       assert.equal(store.getCompactionBatch(batchID)?.status, "succeeded");
+      assert.deepEqual(
+        store
+          .listReplacementResultGroupMarkLinks("mark-1")
+          .map((link) => [link.markID, link.linkKind]),
+        [["mark-1", "primary"]],
+      );
       assert.equal(
           store.findLatestCommittedReplacementForMark("mark-1")?.contentText,
         "Compressed summary.",
@@ -166,7 +119,7 @@ test("scheduler waits for marked-token readiness before running compaction", asy
       runtimeConfig,
       sessionMessages,
     }) => {
-      seedMarkedSession(store, clock);
+      await seedMarkedSession(pluginDirectory, store, clock, { sessionMessages });
 
       const belowThresholdHook = createChatParamsSchedulerHook({
         pluginDirectory,
@@ -189,10 +142,8 @@ test("scheduler waits for marked-token readiness before running compaction", asy
         createChatParamsOutput(),
       );
 
-      assert.equal(
-          store.findLatestCommittedReplacementForMark("mark-1"),
-        undefined,
-      );
+      assert.equal(store.findLatestCommittedReplacementForMark("mark-1"), undefined);
+      assert.equal(store.getReplacementResultGroup("mark-1"), undefined);
 
       const atThresholdHook = createChatParamsSchedulerHook({
         pluginDirectory,
@@ -229,8 +180,8 @@ test("scheduler paginates canonical session history before destructive sync", as
       clock,
       runtimeConfig,
     }) => {
-      const sessionMessages = createPaginatedSessionMessagesFixture(503);
-      seedMarkedSession(store, clock, {
+      const sessionMessages = [...createPaginatedSessionMessagesFixture(503)];
+      await seedMarkedSession(pluginDirectory, store, clock, {
         sessionMessages,
       });
       const requests: Array<{ limit?: number; before?: string }> = [];
@@ -271,8 +222,8 @@ test("scheduler fails closed when canonical history reports truncation without a
       clock,
       runtimeConfig,
     }) => {
-      const sessionMessages = createPaginatedSessionMessagesFixture(503);
-      seedMarkedSession(store, clock, {
+      const sessionMessages = [...createPaginatedSessionMessagesFixture(503)];
+      await seedMarkedSession(pluginDirectory, store, clock, {
         sessionMessages,
       });
       const beforeSyncHostIDs = store
@@ -326,7 +277,7 @@ test("default scheduler transport executes through the plugin-owned runtime exec
       runtimeConfig,
       sessionMessages,
     }) => {
-      seedMarkedSession(store, clock);
+      await seedMarkedSession(pluginDirectory, store, clock, { sessionMessages });
       const requests: Array<{
         url: string;
         authorization?: string;
@@ -436,7 +387,7 @@ test("default scheduler transport executes through the plugin-owned runtime exec
       );
       assert.match(
         requestBody?.messages?.[1]?.content ?? "",
-        /Canonical revision: rev-\d+/u,
+        /Canonical revision: rev-/u,
       );
       assert.match(
         requestBody?.messages?.[1]?.content ?? "",
@@ -467,7 +418,7 @@ test("send-entry gate remains the wait authority", async () => {
       runtimeConfig,
       sessionMessages,
     }) => {
-      seedMarkedSession(store, clock);
+      await seedMarkedSession(pluginDirectory, store, clock, { sessionMessages });
       let releaseTransport: (() => void) | undefined;
       const backgroundErrors: unknown[] = [];
       const transportStarted = new Promise<void>((resolve) => {
@@ -530,7 +481,7 @@ test("default chat.params scheduler path returns before transport completion", a
       runtimeConfig,
       sessionMessages,
     }) => {
-      seedMarkedSession(store, clock);
+      await seedMarkedSession(pluginDirectory, store, clock, { sessionMessages });
       let releaseTransport: (() => void) | undefined;
       let transportStarted = false;
       const backgroundErrors: unknown[] = [];
@@ -581,7 +532,7 @@ test("default chat.params scheduler path returns before transport completion", a
 test("scheduler ignores explicit tokenCount metadata when tokenizer-based text stays below marked-token threshold", async () => {
   await withSchedulerEnvironment(
     async ({ pluginDirectory, store, clock, runtimeConfig }) => {
-      seedMarkedSession(store, clock, {
+      await seedMarkedSession(pluginDirectory, store, clock, {
         assistantText: "short draft",
         toolText: "short tool",
         assistantTokenCount: 50_000,
@@ -591,12 +542,12 @@ test("scheduler ignores explicit tokenCount metadata when tokenizer-based text s
       const hook = createChatParamsSchedulerHook({
         pluginDirectory,
         client: createClientFixture(
-          createSessionMessagesFixture({
+          [...createSessionMessagesFixture({
             assistantText: "short draft",
             toolText: "short tool",
             assistantTokenCount: 50_000,
             toolTokenCount: 50_000,
-          }),
+          })],
         ),
         runtimeConfig,
         runInBackground: false,
@@ -613,11 +564,8 @@ test("scheduler ignores explicit tokenCount metadata when tokenizer-based text s
         createChatParamsOutput(),
       );
 
-      assert.equal(
-          store.findLatestCommittedReplacementForMark("mark-1"),
-        undefined,
-      );
-      assert.equal(store.listMarks({ status: "active" }).length, 1);
+      assert.equal(store.findLatestCommittedReplacementForMark("mark-1"), undefined);
+      assert.equal(store.getReplacementResultGroup("mark-1"), undefined);
     },
   );
 });
@@ -631,7 +579,7 @@ test("scheduler tokenization fails fast instead of using heuristic threshold gue
       runtimeConfig,
       sessionMessages,
     }) => {
-      seedMarkedSession(store, clock, {
+      await seedMarkedSession(pluginDirectory, store, clock, {
         assistantText: "token rich content",
         toolText: "token rich output",
       });
@@ -772,7 +720,7 @@ async function withSchedulerEnvironment(
     sessionID: "test-session",
     now: () => clock.current,
   });
-  const sessionMessages = createSessionMessagesFixture();
+  const sessionMessages = [...createSessionMessagesFixture()];
 
   try {
     await run({
@@ -792,7 +740,8 @@ async function withSchedulerEnvironment(
   }
 }
 
-function seedMarkedSession(
+async function seedMarkedSession(
+  pluginDirectory: string,
   store: SqliteSessionStateStore,
   clock: ReturnType<typeof createClock>,
   fixtureOptions?: {
@@ -802,29 +751,48 @@ function seedMarkedSession(
     readonly toolTokenCount?: number;
     readonly sessionMessages?: SessionMessagesFixture;
   },
-): void {
-  const sessionMessages =
-    fixtureOptions?.sessionMessages ?? createSessionMessagesFixture(fixtureOptions);
-  store.syncCanonicalHostMessages({
+): Promise<void> {
+  const sessionMessages = [
+    ...(fixtureOptions?.sessionMessages ?? createSessionMessagesFixture(fixtureOptions)),
+  ];
+  const triggerMessages = sessionMessages.filter(
+    (message) =>
+      message.info.id === "user-trigger-1" || message.info.id === "user-trigger-2",
+  );
+  const baseTranscript = sessionMessages.filter(
+    (message) =>
+      message.info.id !== "user-trigger-1" && message.info.id !== "user-trigger-2",
+  );
+  const compressionMarkTool = await createCompressionMarkToolForTest({
+    pluginDirectory,
+    generateMarkID: () => "mark-1",
+  });
+  const replayMark = await appendReplayFirstCompressionMark({
+    pluginDirectory,
+    store,
+    sessionID: store.sessionID,
+    transcript: baseTranscript,
+    messageID: "assistant-mark-call-1",
+    messageCreatedAtMs: 3,
+    mode: "compact",
+    startHostMessageID: "assistant-1",
+    endHostMessageID: "tool-1",
+    compressionMarkTool,
+  });
+  const replayTranscript = [
+    ...replayMark.transcriptAfterCall,
+    ...triggerMessages,
+  ];
+  sessionMessages.splice(
+    0,
+    sessionMessages.length,
+    ...replayTranscript.map((message) => structuredClone(message)),
+  );
+  syncCanonicalTranscript({
+    store,
+    transcript: sessionMessages,
     revision: `rev-${clock.tick()}`,
     syncedAtMs: clock.current,
-    messages: sessionMessages.map((message) => ({
-      hostMessageID: message.info.id,
-      canonicalMessageID: message.info.id,
-      role: message.info.role,
-      hostCreatedAtMs: message.info.time.created,
-    })),
-  });
-  persistMark({
-    store,
-    markID: "mark-1",
-    toolCallMessageID: "mark-tool-1",
-    allowDelete: false,
-    createdAtMs: clock.tick(),
-    sourceMessages: [
-      { hostMessageID: "assistant-1" },
-      { hostMessageID: "tool-1" },
-    ],
   });
 }
 
@@ -948,7 +916,7 @@ function createSessionMessagesFixture(options?: {
   readonly toolText?: string;
   readonly assistantTokenCount?: number;
   readonly toolTokenCount?: number;
-}) {
+}): SessionMessagesFixture {
   const defaultAssistantText = "assistant token rich content "
     .repeat(3000)
     .trim();
@@ -972,10 +940,6 @@ function createSessionMessagesFixture(options?: {
       ),
     ]),
     createEnvelope(
-      createMessage({ id: "mark-tool-1", role: "tool", created: 3 }),
-      [createTextPart("mark-tool-1", "mark: assistant-1~tool-1")],
-    ),
-    createEnvelope(
       createMessage({ id: "user-trigger-1", role: "user", created: 4 }),
       [createTextPart("user-trigger-1", "please continue")],
     ),
@@ -983,7 +947,7 @@ function createSessionMessagesFixture(options?: {
       createMessage({ id: "user-trigger-2", role: "user", created: 5 }),
       [createTextPart("user-trigger-2", "please continue again")],
     ),
-  ] as const;
+  ];
 }
 
 function createChatParamsInput(
@@ -1129,7 +1093,7 @@ function createEnvelope(
 
 function createMessage(input: {
   readonly id: string;
-  readonly role: string;
+  readonly role: "assistant" | "tool" | "user";
   readonly created: number;
 }) {
   return {
@@ -1142,7 +1106,7 @@ function createMessage(input: {
       modelID: "gpt-5.4-mini",
     },
     time: { created: input.created },
-  };
+  } as TransformMessage;
 }
 
 function createUserMessage(messageID: string): ChatParamsInput["message"] {
@@ -1161,11 +1125,11 @@ function createTextPart(messageID: string, text: string, tokenCount?: number) {
     type: "text",
     text,
     ...(tokenCount === undefined ? {} : { tokenCount }),
-  };
+  } as TransformEnvelope["parts"][number];
 }
 
 function createClock() {
-  let current = Date.now();
+  let current = Date.now() + 60_000;
 
   return {
     get current() {

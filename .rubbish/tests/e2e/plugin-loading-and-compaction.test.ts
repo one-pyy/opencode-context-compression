@@ -17,7 +17,6 @@ import {
   loadRuntimeConfig,
   RUNTIME_CONFIG_ENV,
 } from "../../src/config/runtime-config.js";
-import { persistMark } from "../../src/marks/mark-service.js";
 import { createChatParamsSchedulerHook } from "../../src/runtime/chat-params-scheduler.js";
 import {
   acquireSessionFileLock,
@@ -33,6 +32,11 @@ import type {
   TransformMessage,
   TransformPart,
 } from "../../src/seams/noop-observation.js";
+import {
+  appendReplayFirstCompressionMark,
+  createCompressionMarkToolForTest,
+  syncCanonicalTranscript,
+} from "../cutover/cutover-test-helpers.js";
 
 const PLUGIN_ENTRY =
   "/root/_/opencode/opencode-context-compression/src/index.ts";
@@ -40,7 +44,7 @@ const PLUGIN_ENTRY =
 type ChatParamsInput = Parameters<NonNullable<Hooks["chat.params"]>>[0];
 type ChatParamsOutput = Parameters<NonNullable<Hooks["chat.params"]>>[1];
 
-test("explicit plugin loading plus compression_mark drives the repo-owned compact mode through scheduler and runner", async () => {
+test("explicit plugin loading plus compression_mark drives the repo-owned compact mode through replay-first scheduler and runner flow", async () => {
   await withLoadedPluginFixture(
     async ({ tempDirectory, seamLogPath, hooks }) => {
       const sessionID = "test-session";
@@ -211,16 +215,16 @@ test("explicit plugin loading plus compression_mark drives the repo-owned compac
       assert.deepEqual(
         querySqlite(
           databasePath,
-          "SELECT allow_delete || '|' || execution_mode || '|' || status || '|' || COALESCE(content_text, '') FROM replacements ORDER BY replacement_id;",
+          "SELECT execution_mode || '|' || status || '|' || COALESCE(content_text, '') FROM replacements ORDER BY replacement_id;",
         ),
-        ["0|compact|committed|Compressed summary."],
+        ["compact|committed|Compressed summary."],
       );
       assert.deepEqual(
         querySqlite(
           databasePath,
-          "SELECT mark_id || '|' || status FROM marks ORDER BY mark_id;",
+          "SELECT primary_mark_id || '|' || execution_mode || '|' || completeness FROM replacement_result_groups ORDER BY committed_at_ms;",
         ),
-        [`${toolOutput}|consumed`],
+        [`${toolOutput}|compact|complete`],
       );
       assert.deepEqual(
         querySqlite(
@@ -315,7 +319,7 @@ test("explicit plugin loading plus compression_mark drives the repo-owned compac
   );
 });
 
-test("explicit plugin loading plus compression_mark commits delete mode through the same repo-owned scheduler path", async () => {
+test("explicit plugin loading plus compression_mark commits executionMode=delete through the same repo-owned scheduler path", async () => {
   await withLoadedPluginFixture(
     async ({ tempDirectory, seamLogPath, hooks }) => {
       const sessionID = "test-session";
@@ -356,7 +360,12 @@ test("explicit plugin loading plus compression_mark commits delete mode through 
 
       await transform({}, initialProjection);
 
-      const toolOutput = await readToolRegistry(hooks).compression_mark.execute(
+      const deleteAllowedCompressionMark = await createCompressionMarkToolForTest({
+        pluginDirectory: tempDirectory,
+        isDeleteModeAllowed: () => true,
+      });
+
+      const toolOutput = await deleteAllowedCompressionMark.execute(
         {
           contractVersion: "v1",
           mode: "delete",
@@ -468,23 +477,23 @@ test("explicit plugin loading plus compression_mark commits delete mode through 
       assert.deepEqual(
         querySqlite(
           databasePath,
-          "SELECT allow_delete || '|' || execution_mode || '|' || status || '|' || COALESCE(content_text, '') FROM replacements ORDER BY replacement_id;",
+          "SELECT execution_mode || '|' || status || '|' || COALESCE(content_text, '') FROM replacements ORDER BY replacement_id;",
         ),
-        ["1|delete|committed|Deleted source span notice."],
+        ["delete|committed|Deleted source span notice."],
       );
       assert.deepEqual(
         querySqlite(
           databasePath,
-          "SELECT snapshot_kind || '|' || allow_delete || '|' || source_count FROM source_snapshots ORDER BY snapshot_kind, snapshot_id;",
+          "SELECT primary_mark_id || '|' || execution_mode || '|' || completeness FROM replacement_result_groups ORDER BY committed_at_ms;",
         ),
-        ["mark|1|2", "replacement|1|2"],
+        [`${toolOutput}|delete|complete`],
       );
       assert.deepEqual(
         querySqlite(
           databasePath,
-          "SELECT mark_id || '|' || status FROM marks ORDER BY mark_id;",
+          "SELECT mark_id || '|' || link_kind FROM replacement_result_group_marks ORDER BY mark_id;",
         ),
-        [`${toolOutput}|consumed`],
+        [`${toolOutput}|primary`],
       );
       assert.equal(requests.length, 1);
       assert.equal(
@@ -569,7 +578,7 @@ test("compact mode treats nested compact results as opaque placeholders, retries
     });
 
     try {
-      const canonicalMessages = [
+      const sourceTranscript = [
         createEnvelope(
           createMessage({ id: "assistant-1", role: "assistant", created: 1 }),
           [createTextPart("assistant-1", "alpha")],
@@ -582,57 +591,47 @@ test("compact mode treats nested compact results as opaque placeholders, retries
           createMessage({ id: "assistant-3", role: "assistant", created: 3 }),
           [createTextPart("assistant-3", "gamma")],
         ),
-        createEnvelope(
-          createMessage({ id: "mark-tool-inner", role: "tool", created: 4 }),
-          [createTextPart("mark-tool-inner", "mark inner")],
-        ),
-        createEnvelope(
-          createMessage({ id: "mark-tool-outer", role: "tool", created: 5 }),
-          [createTextPart("mark-tool-outer", "mark outer")],
-        ),
       ] as const;
-
-      store.syncCanonicalHostMessages({
-        revision: "rev-outer-opaque-1",
-        syncedAtMs: Date.now(),
-        messages: canonicalMessages.map((message) => ({
-          hostMessageID: message.info.id,
-          canonicalMessageID: message.info.id,
-          role: message.info.role,
-          hostCreatedAtMs: message.info.time?.created,
-        })),
-      });
-
-      persistMark({
+      const outerMark = await appendReplayFirstCompressionMark({
+        pluginDirectory: tempDirectory,
         store,
-        markID: "inner-mark",
-        toolCallMessageID: "mark-tool-inner",
-        allowDelete: true,
-        metadata: { mode: "compact" },
-        sourceMessages: [{ hostMessageID: "assistant-2" }],
+        sessionID,
+        transcript: sourceTranscript,
+        messageID: "assistant-mark-call-outer",
+        messageCreatedAtMs: 4,
+        mode: "compact",
+        startHostMessageID: "assistant-1",
+        endHostMessageID: "assistant-3",
       });
-      store.commitReplacement({
-        replacementID: "inner-mark:replacement",
-        allowDelete: true,
+      const innerMark = await appendReplayFirstCompressionMark({
+        pluginDirectory: tempDirectory,
+        store,
+        sessionID,
+        transcript: outerMark.transcriptAfterCall,
+        messageID: "assistant-mark-call-inner",
+        messageCreatedAtMs: 5,
+        mode: "compact",
+        startHostMessageID: "assistant-2",
+      });
+      store.commitReplacementResultGroup({
+        primaryMarkID: innerMark.markID,
         executionMode: "compact",
-        contentText: "Inner compact block.",
-        markIDs: ["inner-mark"],
-        sourceSnapshot: {
-          messages: [{ hostMessageID: "assistant-2", role: "assistant" }],
-        },
-      });
-
-      persistMark({
-        store,
-        markID: "outer-mark",
-        toolCallMessageID: "mark-tool-outer",
-        allowDelete: false,
-        metadata: { mode: "compact" },
-        sourceMessages: [
-          { hostMessageID: "assistant-1" },
-          { hostMessageID: "assistant-2" },
-          { hostMessageID: "assistant-3" },
+        committedAtMs: 6,
+        items: [
+          {
+            contentText: "Inner compact block.",
+            sourceSnapshot: {
+              messages: [{ hostMessageID: "assistant-2", role: "assistant" }],
+            },
+          },
         ],
+      });
+      const canonicalMessages = innerMark.transcriptAfterCall;
+      syncCanonicalTranscript({
+        store,
+        transcript: canonicalMessages,
+        revision: "rev-outer-opaque-1",
+        syncedAtMs: 6,
       });
 
       const transform = readMessagesTransformHook(hooks);
@@ -697,6 +696,7 @@ test("compact mode treats nested compact results as opaque placeholders, retries
         result.jobs[0]?.replacement?.contentText,
         "Outer summary Inner compact block. tail.",
       );
+      assert.equal(result.jobs[0]?.job.markID, outerMark.markID);
       assert.match(readText(projected.messages[0]), /^\[referable_[^\]]+\] Outer summary Inner compact block\. tail\.$/u);
     } finally {
       store.close();
@@ -902,9 +902,9 @@ test("ordinary chat waits during the running lock, unrelated tools continue, and
       assert.deepEqual(
         querySqlite(
           databasePath,
-          "SELECT mark_id || '|' || status FROM marks ORDER BY mark_id;",
-        ).sort(),
-        [`${firstToolOutput}|active`, `${secondToolOutput}|active`].sort(),
+          "SELECT primary_mark_id || '|' || execution_mode || '|' || completeness FROM replacement_result_groups ORDER BY committed_at_ms;",
+        ),
+        [],
       );
 
       releaseFirstTransport?.();
@@ -925,9 +925,9 @@ test("ordinary chat waits during the running lock, unrelated tools continue, and
       assert.deepEqual(
         querySqlite(
           databasePath,
-          "SELECT mark_id || '|' || status FROM marks ORDER BY mark_id;",
-        ).sort(),
-        [`${firstToolOutput}|consumed`, `${secondToolOutput}|active`].sort(),
+          "SELECT primary_mark_id || '|' || execution_mode || '|' || completeness FROM replacement_result_groups ORDER BY committed_at_ms;",
+        ),
+        [`${firstToolOutput}|compact|complete`],
       );
 
       sessionHistory.push(
@@ -974,9 +974,9 @@ test("ordinary chat waits during the running lock, unrelated tools continue, and
       assert.deepEqual(
         querySqlite(
           databasePath,
-          "SELECT mark_id || '|' || status FROM marks ORDER BY mark_id;",
+          "SELECT primary_mark_id || '|' || execution_mode || '|' || completeness FROM replacement_result_groups ORDER BY committed_at_ms;",
         ).sort(),
-        [`${firstToolOutput}|consumed`, `${secondToolOutput}|consumed`].sort(),
+        [`${firstToolOutput}|compact|complete`, `${secondToolOutput}|compact|complete`].sort(),
       );
       assert.deepEqual(
         querySqlite(

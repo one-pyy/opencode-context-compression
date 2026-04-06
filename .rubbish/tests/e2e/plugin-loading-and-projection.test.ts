@@ -11,7 +11,6 @@ import {
   type CompactionRunnerTransport,
 } from "../../src/compaction/runner.js";
 import { computeVisibleChecksum } from "../../src/identity/visible-sequence.js";
-import { persistMark } from "../../src/marks/mark-service.js";
 import { createMessagesTransformHook } from "../../src/projection/messages-transform.js";
 import { releaseSessionFileLock } from "../../src/runtime/file-lock.js";
 import {
@@ -28,6 +27,10 @@ import type {
   TransformMessage,
   TransformPart,
 } from "../../src/seams/noop-observation.js";
+import {
+  appendReplayFirstCompressionMark,
+  syncCanonicalTranscript,
+} from "../cutover/cutover-test-helpers.js";
 
 const PLUGIN_ENTRY =
   "/root/_/opencode/opencode-context-compression/src/index.ts";
@@ -146,10 +149,10 @@ test("explicit absolute-path plugin loading initializes hooks for a temp project
   }
 });
 
-test("compact mode persists committed sidecar state and projects deterministically across reruns", async () => {
+test("compact mode projects deterministically from mark-id keyed replay results across reruns", async () => {
   await withTempEnvironment(
     async ({ projectDirectory, lockDirectory, store, clock }) => {
-      const canonicalMessages = [
+      const sourceTranscript = [
         createEnvelope(
           createMessage({ id: "user-1", role: "user", created: 1 }),
           [createTextPart("user-1", "hello")],
@@ -162,27 +165,30 @@ test("compact mode persists committed sidecar state and projects deterministical
           createMessage({ id: "tool-1", role: "tool", created: 3 }),
           [createTextPart("tool-1", "tool output")],
         ),
-        createEnvelope(
-          createMessage({ id: "mark-tool-1", role: "tool", created: 4 }),
-          [createTextPart("mark-tool-1", "mark: a~b")],
-        ),
+      ];
+      const mark = await appendReplayFirstCompressionMark({
+        pluginDirectory: projectDirectory,
+        store,
+        sessionID: store.sessionID,
+        transcript: sourceTranscript,
+        messageID: "assistant-mark-call-1",
+        messageCreatedAtMs: 4,
+        mode: "compact",
+        startHostMessageID: "assistant-1",
+        endHostMessageID: "tool-1",
+      });
+      const canonicalMessages = [
+        ...mark.transcriptAfterCall,
         createEnvelope(
           createMessage({ id: "user-2", role: "user", created: 5 }),
           [createTextPart("user-2", "next")],
         ),
       ];
-
-      syncMessages(store, clock, canonicalMessages);
-      persistMark({
+      syncCanonicalTranscript({
         store,
-        markID: "mark-compact-1",
-        toolCallMessageID: "mark-tool-1",
-        allowDelete: false,
-        createdAtMs: clock.tick(),
-        sourceMessages: [
-          { hostMessageID: "assistant-1" },
-          { hostMessageID: "tool-1" },
-        ],
+        transcript: canonicalMessages,
+        revision: `rev-${clock.tick()}`,
+        syncedAtMs: clock.current,
       });
 
       const result = await runCompactionBatch({
@@ -219,6 +225,7 @@ test("compact mode persists committed sidecar state and projects deterministical
 
       const transform = createMessagesTransformHook({
         pluginDirectory: projectDirectory,
+        smallUserMessageThreshold: 1_024,
       });
       const output = {
         messages: canonicalMessages.map((message) => structuredClone(message)),
@@ -230,23 +237,23 @@ test("compact mode persists committed sidecar state and projects deterministical
 
       assert.equal(JSON.stringify(output.messages), firstProjection);
       assert.deepEqual(output.messages.map(readText), [
-        `[compressible_000001_${computeVisibleChecksum("user-1")}] hello`,
+        `[protected_000001_${computeVisibleChecksum("user-1")}] hello`,
         `[referable_000002_${computeVisibleChecksum("assistant-1")}] Compressed summary.`,
-        `[compressible_000005_${computeVisibleChecksum("user-2")}] next`,
+        `[protected_000005_${computeVisibleChecksum("user-2")}] next`,
       ]);
       assert.deepEqual(
         querySqlite(
           store.databasePath,
-          "SELECT allow_delete || '|' || execution_mode || '|' || status || '|' || COALESCE(content_text, '') FROM replacements ORDER BY replacement_id;",
+          "SELECT execution_mode || '|' || status || '|' || COALESCE(content_text, '') FROM replacements ORDER BY replacement_id;",
         ),
-        ["0|compact|committed|Compressed summary."],
+        ["compact|committed|Compressed summary."],
       );
       assert.deepEqual(
         querySqlite(
           store.databasePath,
-          "SELECT mark_id || '|' || status FROM marks ORDER BY mark_id;",
+          "SELECT primary_mark_id || '|' || execution_mode || '|' || completeness FROM replacement_result_groups ORDER BY committed_at_ms;",
         ),
-        ["mark-compact-1|consumed"],
+        [`${mark.markID}|compact|complete`],
       );
       assert.deepEqual(
         querySqlite(
@@ -262,7 +269,19 @@ test("compact mode persists committed sidecar state and projects deterministical
 test("send-entry gate waits on the live lock and resumes from persisted batch state", async () => {
   await withTempEnvironment(
     async ({ projectDirectory, lockDirectory, store, clock }) => {
-      seedActiveMarkSet(store, clock, ["mark-lock-1"]);
+      await appendReplayMarks(projectDirectory, store, [
+        createEnvelope(
+          createMessage({ id: "src-1", role: "assistant", created: 1 }),
+          [createTextPart("src-1", "alpha")],
+        ),
+      ], [
+        {
+          messageID: "assistant-mark-call-1",
+          created: 2,
+          mode: "compact",
+          hostMessageID: "src-1",
+        },
+      ]);
 
       const batchID = `batch-lock-${clock.tick()}`;
       const frozen = await runFrozenBatch(store, lockDirectory, batchID);
@@ -353,50 +372,35 @@ async function runFrozenBatch(
   });
 }
 
-function seedActiveMarkSet(
+async function appendReplayMarks(
+  projectDirectory: string,
   store: SqliteSessionStateStore,
-  clock: ReturnType<typeof createClock>,
-  markIDs: readonly string[],
-): void {
-  store.syncCanonicalHostMessages({
-    revision: `rev-lock-${clock.tick()}`,
-    syncedAtMs: clock.current,
-    messages: [
-      hostMessage("src-1", "canon-src-1", "assistant"),
-      hostMessage("mark-tool-1", "canon-mark-tool-1", "tool"),
-    ],
-  });
-
-  for (const [index, markID] of markIDs.entries()) {
-    persistMark({
+  transcript: readonly TransformEnvelope[],
+  markInputs: readonly {
+    messageID: string;
+    created: number;
+    mode: "compact" | "delete";
+    hostMessageID: string;
+  }[],
+) {
+  const results = [];
+  let currentTranscript = transcript;
+  for (const input of markInputs) {
+    const result = await appendReplayFirstCompressionMark({
+      pluginDirectory: projectDirectory,
       store,
-      markID,
-      toolCallMessageID: `mark-tool-${index + 1}`,
-      allowDelete: false,
-      createdAtMs: clock.tick(),
-      sourceMessages: [{ hostMessageID: "src-1" }],
+      sessionID: store.sessionID,
+      transcript: currentTranscript,
+      messageID: input.messageID,
+      messageCreatedAtMs: input.created,
+      mode: input.mode,
+      startHostMessageID: input.hostMessageID,
     });
+    results.push(result);
+    currentTranscript = result.transcriptAfterCall;
   }
-}
 
-function syncMessages(
-  store: SqliteSessionStateStore,
-  clock: ReturnType<typeof createClock>,
-  messages: readonly TransformEnvelope[],
-): void {
-  store.syncCanonicalHostMessages({
-    revision: `rev-${clock.tick()}`,
-    syncedAtMs: clock.current,
-    messages: messages.map((message) => ({
-      hostMessageID: message.info.id,
-      canonicalMessageID: message.info.id,
-      role: message.info.role,
-      hostCreatedAtMs:
-        typeof message.info.time?.created === "number"
-          ? message.info.time.created
-          : undefined,
-    })),
-  });
+  return results;
 }
 
 function createSafeTransport(
@@ -489,20 +493,8 @@ function readText(message: TransformEnvelope): string {
   return textPart?.text ?? "";
 }
 
-function hostMessage(
-  hostMessageID: string,
-  canonicalMessageID: string,
-  role: string,
-) {
-  return {
-    hostMessageID,
-    canonicalMessageID,
-    role,
-  };
-}
-
 function createClock() {
-  let current = 0;
+  let current = Date.now() + 60_000;
 
   return {
     get current() {

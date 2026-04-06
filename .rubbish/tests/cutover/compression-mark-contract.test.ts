@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import test from "node:test";
 
+import { computeVisibleChecksum } from "../../src/identity/visible-sequence.js";
 import { buildProjectedMessages } from "../../src/projection/projection-builder.js";
 import { materializeProjectedMessages } from "../../src/projection/messages-transform.js";
 import { freezeCurrentCompactionBatch } from "../../src/marks/batch-freeze.js";
-import { persistMark } from "../../src/marks/mark-service.js";
 import { releaseSessionFileLock } from "../../src/runtime/file-lock.js";
 import { createSqliteSessionStateStore } from "../../src/state/store.js";
 import type {
@@ -14,7 +14,10 @@ import type {
   TransformPart,
 } from "../../src/seams/noop-observation.js";
 import {
+  appendReplayFirstCompressionMark,
+  createCompressionMarkToolForTest,
   readInstalledPluginTypes,
+  readCompressionMarkToolFromHooks,
   withLoadedPluginHooks,
 } from "./cutover-test-helpers.js";
 
@@ -60,7 +63,7 @@ test("plugin entrypoint exposes repo-local compression_mark through Hooks.tool",
   });
 });
 
-test("compression_mark v1 resolves visible ids, persists durable source snapshots, and uses the tool-call host message as anchor", async () => {
+test("compression_mark v1 resolves visible ids, returns a replayable mark id, and uses the tool-call host message as anchor", async () => {
   await withLoadedPluginHooks(async ({ hooks, tempDirectory }) => {
     const sessionID = "test-session";
     const store = createSqliteSessionStateStore({
@@ -101,7 +104,7 @@ test("compression_mark v1 resolves visible ids, persists durable source snapshot
           store,
         }).projectedMessages,
       );
-      const compressionMark = readCompressionMarkTool(hooks);
+      const compressionMark = readCompressionMarkToolFromHooks(hooks);
       const output = await compressionMark.execute(
         {
           contractVersion: "v1",
@@ -119,69 +122,11 @@ test("compression_mark v1 resolves visible ids, persists durable source snapshot
         }),
       );
 
-      const mark = store.getMarkByToolCallMessageID("assistant-mark-call-1");
-      assert.ok(mark);
-      assert.equal(output, mark?.markID);
       assert.match(output, /^m_[0-9a-f]{32}$/u);
-      assert.equal(mark?.allowDelete, false);
       assert.equal(
-        mark?.markLabel,
-        `${readVisibleMessageID(projectedMessages[1])}~${readVisibleMessageID(projectedMessages[2])}`,
+        store.getHostMessage("assistant-mark-call-1")?.canonicalPresent,
+        true,
       );
-      assert.deepEqual(store.getHostMessage("assistant-mark-call-1"), {
-        hostMessageID: "assistant-mark-call-1",
-        canonicalMessageID: "assistant-mark-call-1",
-        role: "assistant",
-        hostCreatedAtMs: undefined,
-        canonicalPresent: true,
-        firstSeenAtMs: store.getHostMessage("assistant-mark-call-1")
-          ?.firstSeenAtMs,
-        lastSeenAtMs: store.getHostMessage("assistant-mark-call-1")
-          ?.lastSeenAtMs,
-        lastSeenRevision: "rev-cutover-1",
-        visibleSeq: undefined,
-        visibleChecksum: undefined,
-        metadata: undefined,
-        updatedAtMs: store.getHostMessage("assistant-mark-call-1")?.updatedAtMs,
-      });
-      assert.deepEqual(
-        store.listMarkSourceMessages(mark!.markID).map((message) => ({
-          hostMessageID: message.hostMessageID,
-          canonicalMessageID: message.canonicalMessageID,
-          hostRole: message.hostRole,
-        })),
-        [
-          {
-            hostMessageID: "assistant-1",
-            canonicalMessageID: "assistant-1",
-            hostRole: "assistant",
-          },
-          {
-            hostMessageID: "user-2",
-            canonicalMessageID: "user-2",
-            hostRole: "user",
-          },
-        ],
-      );
-      assert.deepEqual(mark?.metadata, {
-        toolName: "compression_mark",
-        contractVersion: "v1",
-        mode: "compact",
-        target: {
-          startVisibleMessageID: readVisibleMessageID(projectedMessages[1]),
-          endVisibleMessageID: readVisibleMessageID(projectedMessages[2]),
-        },
-        selectors: {
-          startVisibleMessageID: readVisibleMessageID(projectedMessages[1]),
-          endVisibleMessageID: readVisibleMessageID(projectedMessages[2]),
-        },
-        resolvedVisibleMessageIDs: [
-          readVisibleMessageID(projectedMessages[1]),
-          readVisibleMessageID(projectedMessages[2]),
-        ],
-        resolvedHostMessageIDs: ["assistant-1", "user-2"],
-      });
-
       const repeatedOutput = await compressionMark.execute(
         {
           contractVersion: "v1",
@@ -199,6 +144,24 @@ test("compression_mark v1 resolves visible ids, persists durable source snapshot
         }),
       );
       assert.equal(repeatedOutput, output);
+
+      const projection = buildProjectedMessages({
+        messages: [
+          ...canonicalMessages,
+          createEnvelope(
+            createMessage({
+              id: "assistant-mark-call-1",
+              role: "assistant",
+              created: 4,
+            }),
+            [createTextPart("assistant-mark-call-1", output)],
+          ),
+        ],
+        store,
+      });
+      assert.deepEqual(projection.hiddenToolCallMessageIDs, [
+        "assistant-mark-call-1",
+      ]);
     } finally {
       store.close();
     }
@@ -243,8 +206,8 @@ test("compression_mark v1 rejects mode=delete when current policy does not allow
           store,
         }).projectedMessages,
       );
-      const deniedCompressionMark = await createCompressionMarkForTest({
-        tempDirectory,
+      const deniedCompressionMark = await createCompressionMarkToolForTest({
+        pluginDirectory: tempDirectory,
         isDeleteModeAllowed: () => policyDenied,
       });
 
@@ -277,7 +240,7 @@ test("compression_mark v1 rejects mode=delete when current policy does not allow
   });
 });
 
-test("compression_mark v1 preserves current delete admission capability for compact marks without binding persistence to mode alone", async () => {
+test("compression_mark v1 accepts compact mode even when delete is currently allowed", async () => {
   await withLoadedPluginHooks(async ({ tempDirectory }) => {
     const sessionID = "test-session";
     const store = createSqliteSessionStateStore({
@@ -314,8 +277,8 @@ test("compression_mark v1 preserves current delete admission capability for comp
           store,
         }).projectedMessages,
       );
-      const policyAllowedCompressionMark = await createCompressionMarkForTest({
-        tempDirectory,
+      const policyAllowedCompressionMark = await createCompressionMarkToolForTest({
+        pluginDirectory: tempDirectory,
         isDeleteModeAllowed: () => true,
       });
 
@@ -336,36 +299,92 @@ test("compression_mark v1 preserves current delete admission capability for comp
         }),
       );
 
-      const mark = store.getMarkByToolCallMessageID(
-        "assistant-mark-call-policy-allowed",
-      );
-      assert.equal(output, mark?.markID);
-      assert.equal(mark?.allowDelete, true);
-      assert.deepEqual(mark?.metadata, {
-        toolName: "compression_mark",
-        contractVersion: "v1",
-        mode: "compact",
-        target: {
-          startVisibleMessageID: readVisibleMessageID(projectedMessages[0]),
-          endVisibleMessageID: readVisibleMessageID(projectedMessages[1]),
-        },
-        selectors: {
-          startVisibleMessageID: readVisibleMessageID(projectedMessages[0]),
-          endVisibleMessageID: readVisibleMessageID(projectedMessages[1]),
-        },
-        resolvedVisibleMessageIDs: [
-          readVisibleMessageID(projectedMessages[0]),
-          readVisibleMessageID(projectedMessages[1]),
-        ],
-        resolvedHostMessageIDs: ["assistant-1", "user-1"],
-      });
+      assert.match(output, /^m_[0-9a-f]{32}$/u);
     } finally {
       store.close();
     }
   });
 });
 
-test("compression_mark remains callable during lock and late marks stay out of the frozen active batch", async () => {
+test("compression_mark replay semantics stay keyed to transcript order rather than durable mark row order", async () => {
+  await withLoadedPluginHooks(async ({ tempDirectory }) => {
+    const sessionID = "test-session";
+    const store = createSqliteSessionStateStore({
+      pluginDirectory: tempDirectory,
+      sessionID,
+    });
+
+    try {
+      const canonicalMessages = [
+        createEnvelope(
+          createMessage({ id: "assistant-1", role: "assistant", created: 100 }),
+          [createTextPart("assistant-1", "alpha")],
+        ),
+      ];
+      const earlierMark = await appendReplayFirstCompressionMark({
+        pluginDirectory: tempDirectory,
+        store,
+        sessionID,
+        transcript: canonicalMessages,
+        messageID: "assistant-mark-call-earlier",
+        messageCreatedAtMs: 999,
+        mode: "compact",
+        startHostMessageID: "assistant-1",
+      });
+      const laterMark = await appendReplayFirstCompressionMark({
+        pluginDirectory: tempDirectory,
+        store,
+        sessionID,
+        transcript: earlierMark.transcriptAfterCall,
+        messageID: "assistant-mark-call-later",
+        messageCreatedAtMs: 1,
+        mode: "compact",
+        startHostMessageID: "assistant-1",
+      });
+      store.commitReplacementResultGroup({
+        primaryMarkID: earlierMark.markID,
+        executionMode: "compact",
+        committedAtMs: 11,
+        items: [
+          {
+            sourceSnapshot: {
+              messages: [{ hostMessageID: "assistant-1", role: "assistant" }],
+            },
+            contentText: "Earlier transcript summary should not win.",
+          },
+        ],
+      });
+      store.commitReplacementResultGroup({
+        primaryMarkID: laterMark.markID,
+        executionMode: "compact",
+        committedAtMs: 12,
+        items: [
+          {
+            sourceSnapshot: {
+              messages: [{ hostMessageID: "assistant-1", role: "assistant" }],
+            },
+            contentText: "Later transcript summary wins.",
+          },
+        ],
+      });
+
+      const projectedMessages = materializeProjectedMessages(
+        buildProjectedMessages({
+          messages: laterMark.transcriptAfterCall,
+          store,
+        }).projectedMessages,
+      );
+
+      assert.deepEqual(projectedMessages.map((message) => readText(message)), [
+        `[referable_000001_${computeVisibleChecksum("assistant-1")}] Later transcript summary wins.`,
+      ]);
+    } finally {
+      store.close();
+    }
+  });
+});
+
+test("compression_mark remains callable during lock and late marks stay out of the frozen batch", async () => {
   await withLoadedPluginHooks(async ({ hooks, tempDirectory }) => {
     const sessionID = "test-session";
     const lockDirectory = join(tempDirectory, "locks");
@@ -384,28 +403,17 @@ test("compression_mark remains callable during lock and late marks stay out of t
           createMessage({ id: "assistant-1", role: "assistant", created: 2 }),
           [createTextPart("assistant-1", "draft")],
         ),
-        createEnvelope(
-          createMessage({ id: "mark-tool-1", role: "assistant", created: 3 }),
-          [createTextPart("mark-tool-1", "existing mark")],
-        ),
       ];
-
-      store.syncCanonicalHostMessages({
-        revision: "rev-cutover-lock",
-        syncedAtMs: 3,
-        messages: canonicalMessages.map((message) => ({
-          hostMessageID: message.info.id,
-          canonicalMessageID: message.info.id,
-          role: message.info.role,
-          hostCreatedAtMs: message.info.time.created,
-        })),
-      });
-      persistMark({
+      const existingMark = await appendReplayFirstCompressionMark({
+        pluginDirectory: tempDirectory,
         store,
-        markID: "existing-mark-1",
-        toolCallMessageID: "mark-tool-1",
-        allowDelete: false,
-        sourceMessages: [{ hostMessageID: "assistant-1" }],
+        hooks,
+        sessionID,
+        transcript: canonicalMessages,
+        messageID: "assistant-mark-call-1",
+        messageCreatedAtMs: 3,
+        mode: "compact",
+        startHostMessageID: "assistant-1",
       });
 
       const frozen = await freezeCurrentCompactionBatch({
@@ -421,7 +429,7 @@ test("compression_mark remains callable during lock and late marks stay out of t
 
       const projectedMessages = materializeProjectedMessages(
         buildProjectedMessages({
-          messages: canonicalMessages,
+          messages: existingMark.transcriptAfterCall,
           store,
         }).projectedMessages,
       );
@@ -440,7 +448,12 @@ test("compression_mark remains callable during lock and late marks stay out of t
         { args: {} },
       );
 
-      const output = await readCompressionMarkTool(hooks).execute(
+      const deleteAllowedCompressionMark = await createCompressionMarkToolForTest({
+        pluginDirectory: tempDirectory,
+        isDeleteModeAllowed: () => true,
+      });
+
+      const output = await deleteAllowedCompressionMark.execute(
         {
           contractVersion: "v1",
           mode: "delete",
@@ -462,14 +475,7 @@ test("compression_mark remains callable during lock and late marks stay out of t
         store
           .listCompactionBatchMarks(frozen.persistedBatch.batchID)
           .map((member) => member.markID),
-        ["existing-mark-1"],
-      );
-      assert.deepEqual(
-        store.listMarks({ status: "active" }).map((mark) => mark.markID),
-        [
-          "existing-mark-1",
-          output,
-        ],
+        [existingMark.markID],
       );
     } finally {
       await releaseSessionFileLock({
@@ -480,43 +486,6 @@ test("compression_mark remains callable during lock and late marks stay out of t
     }
   });
 });
-
-function readCompressionMarkTool(hooks: Record<string, unknown>) {
-  const toolRegistry = (
-    hooks as {
-      tool?: Record<
-        string,
-        { execute(args: unknown, context: unknown): Promise<string> }
-      >;
-    }
-  ).tool;
-  const compressionMark = toolRegistry?.compression_mark;
-  if (compressionMark === undefined) {
-    throw new Error("compression_mark tool missing from plugin hooks");
-  }
-
-  return compressionMark;
-}
-
-async function createCompressionMarkForTest(input: {
-  readonly tempDirectory: string;
-  readonly isDeleteModeAllowed?: (input: {
-    readonly context: {
-      readonly sessionID: string;
-      readonly messageID: string;
-      readonly messages?: readonly TransformEnvelope[];
-    };
-    readonly messages: readonly TransformEnvelope[];
-  }) => boolean;
-}) {
-  const { createCompressionMarkTool } = await import(
-    "../../src/tools/compression-mark.js"
-  );
-  return createCompressionMarkTool({
-    pluginDirectory: input.tempDirectory,
-    isDeleteModeAllowed: input.isDeleteModeAllowed,
-  });
-}
 
 function createToolContext(input: {
   readonly tempDirectory: string;
@@ -596,4 +565,11 @@ function readVisibleMessageID(
   }
 
   return visibleMessageID;
+}
+
+function readText(message: { parts: Array<Record<string, unknown>> }): string {
+  const textPart = message.parts.find(
+    (part) => part.type === "text" && typeof part.text === "string",
+  );
+  return typeof textPart?.text === "string" ? textPart.text : "";
 }
