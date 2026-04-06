@@ -1,0 +1,9 @@
+{
+  "conventionVersion": 1,
+  "sessionID": "e2e-recovery--delete-admission-allowed",
+  "suite": "recovery",
+  "caseName": "delete admission allowed",
+  "networkPolicy": "deny-by-default",
+  "transportPolicy": "inject-safe-transport",
+  "runner": "node-test-runner"
+}

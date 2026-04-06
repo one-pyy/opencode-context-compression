@@ -1,0 +1,72 @@
+{
+  "beforeProjection": [
+    "[compressible_000001_YBZcdfHd] User asks whether the old diagnostic span can be removed.",
+    "[compressible_000002_kxcqb6Gy] Assistant produced removable reasoning.",
+    "[compressible_000003_GBNXsRC6] Tool output contains details that would be deleted if admission were allowed."
+  ],
+  "afterProjection": [
+    "[compressible_000001_YBZcdfHd] User asks whether the old diagnostic span can be removed.",
+    "Delete notice: assistant reasoning and tool details were removed because they are no longer needed."
+  ],
+  "stored": {
+    "markId": "mark-delete-allowed-001",
+    "mode": "delete",
+    "sourceStartSeq": 2,
+    "sourceEndSeq": 3,
+    "fragmentCount": 1,
+    "modelName": "model-delete",
+    "executionMode": "delete",
+    "createdAt": "2026-04-06T15:11:00.000Z",
+    "committedAt": "2026-04-06T15:11:01.000Z",
+    "payloadSha256": "5dce04086f14dbab65715ba3232d51d641744e1586bf97f5757e2bca1a3865e1",
+    "fragments": [
+      {
+        "fragmentIndex": 0,
+        "sourceStartSeq": 2,
+        "sourceEndSeq": 3,
+        "replacementText": "Delete notice: assistant reasoning and tool details were removed because they are no longer needed."
+      }
+    ]
+  },
+  "calls": [
+    {
+      "callIndex": 0,
+      "request": {
+        "sessionID": "e2e-recovery--delete-admission-allowed",
+        "markID": "mark-delete-allowed-001",
+        "model": "model-delete",
+        "executionMode": "delete",
+        "allowDelete": true,
+        "promptText": "Delete the selected span with a concise delete notice.",
+        "transcript": [
+          {
+            "sequenceNumber": 1,
+            "role": "assistant",
+            "hostMessageID": "msg-assistant-1",
+            "canonicalMessageID": "msg-assistant-1",
+            "sourceStartSeq": 2,
+            "sourceEndSeq": 2,
+            "contentText": "Assistant produced removable reasoning."
+          },
+          {
+            "sequenceNumber": 2,
+            "role": "tool",
+            "hostMessageID": "msg-tool-1",
+            "canonicalMessageID": "msg-tool-1",
+            "sourceStartSeq": 3,
+            "sourceEndSeq": 3,
+            "contentText": "Tool output contains details that would be deleted if admission were allowed."
+          }
+        ],
+        "timeoutMs": 9000,
+        "signalState": "missing"
+      },
+      "outcome": {
+        "kind": "success",
+        "rawPayload": {
+          "contentText": "Delete notice: assistant reasoning and tool details were removed because they are no longer needed."
+        }
+      }
+    }
+  ]
+}

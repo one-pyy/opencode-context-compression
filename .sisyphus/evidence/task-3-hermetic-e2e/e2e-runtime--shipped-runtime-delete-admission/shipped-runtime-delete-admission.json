@@ -1,0 +1,11 @@
+{
+  "blocked": {
+    "ok": false,
+    "errorCode": "DELETE_NOT_ALLOWED",
+    "message": "compression_mark mode='delete' is blocked by the current delete-admission policy."
+  },
+  "allowed": {
+    "ok": true,
+    "markId": "mark_0e6d01621c31"
+  }
+}

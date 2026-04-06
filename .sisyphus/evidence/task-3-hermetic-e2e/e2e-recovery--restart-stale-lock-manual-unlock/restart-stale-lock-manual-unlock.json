@@ -1,0 +1,12 @@
+{
+  "staleOutcome": {
+    "waited": true,
+    "releasedBy": "timeout",
+    "reason": "active compaction lock exceeded the configured timeout"
+  },
+  "manualOutcome": {
+    "waited": true,
+    "releasedBy": "lock-cleared",
+    "reason": "active compaction lock was cleared before settlement"
+  }
+}

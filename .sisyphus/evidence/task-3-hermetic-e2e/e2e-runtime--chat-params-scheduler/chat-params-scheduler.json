@@ -1,0 +1,30 @@
+{
+  "dispatchedBatches": [
+    [
+      "mark-001"
+    ]
+  ],
+  "firstMetadata": {
+    "contractVersion": "v1",
+    "schedulerState": "scheduled",
+    "scheduled": true,
+    "reason": "froze the current replay-derived mark set for compaction dispatch",
+    "activeCompactionLock": false,
+    "pendingMarkCount": 1,
+    "dispatchedBatch": {
+      "markIds": [
+        "mark-001"
+      ],
+      "markCount": 1,
+      "dispatchedAt": "2026-04-06T12:00:00.000Z"
+    }
+  },
+  "secondMetadata": {
+    "contractVersion": "v1",
+    "schedulerState": "eligible",
+    "scheduled": false,
+    "reason": "compaction is already running; newly replayed marks stay queued for the next batch",
+    "activeCompactionLock": true,
+    "pendingMarkCount": 2
+  }
+}

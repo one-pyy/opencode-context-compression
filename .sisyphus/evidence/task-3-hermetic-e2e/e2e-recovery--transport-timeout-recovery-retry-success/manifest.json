@@ -1,0 +1,9 @@
+{
+  "conventionVersion": 1,
+  "sessionID": "e2e-recovery--transport-timeout-recovery-retry-success",
+  "suite": "recovery",
+  "caseName": "transport timeout recovery retry success",
+  "networkPolicy": "deny-by-default",
+  "transportPolicy": "inject-safe-transport",
+  "runner": "node-test-runner"
+}

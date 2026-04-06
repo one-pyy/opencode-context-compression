@@ -1,0 +1,9 @@
+{
+  "conventionVersion": 1,
+  "sessionID": "e2e-recovery--restart-stale-lock-manual-unlock",
+  "suite": "recovery",
+  "caseName": "restart stale lock manual unlock",
+  "networkPolicy": "deny-by-default",
+  "transportPolicy": "inject-safe-transport",
+  "runner": "node-test-runner"
+}

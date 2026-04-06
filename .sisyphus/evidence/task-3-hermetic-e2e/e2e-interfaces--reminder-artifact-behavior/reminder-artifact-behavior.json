@@ -1,0 +1,54 @@
+{
+  "beforeReplacement": [
+    {
+      "source": "canonical",
+      "role": "system",
+      "canonicalId": "msg-system-1",
+      "visibleKind": "protected",
+      "visibleId": "protected_000001_kSmT5ksR",
+      "contentText": "[protected_000001_kSmT5ksR] System guidance."
+    },
+    {
+      "source": "canonical",
+      "role": "assistant",
+      "canonicalId": "msg-assistant-1",
+      "visibleKind": "compressible",
+      "visibleId": "compressible_000002_kxcqb6Gy",
+      "contentText": "[compressible_000002_kxcqb6Gy] I can help with that."
+    },
+    {
+      "source": "reminder",
+      "role": "system",
+      "visibleId": "reminder_000002_UehAz9Bk",
+      "contentText": "Compress soon."
+    },
+    {
+      "source": "canonical",
+      "role": "tool",
+      "canonicalId": "msg-tool-1",
+      "visibleKind": "compressible",
+      "visibleId": "compressible_000003_GBNXsRC6",
+      "contentText": "[compressible_000003_GBNXsRC6] Search results arrive here."
+    }
+  ],
+  "afterReplacement": [
+    {
+      "source": "canonical",
+      "role": "system",
+      "canonicalId": "msg-system-1",
+      "visibleKind": "protected",
+      "visibleId": "protected_000001_kSmT5ksR",
+      "contentText": "[protected_000001_kSmT5ksR] System guidance."
+    },
+    {
+      "source": "result-group",
+      "role": "assistant",
+      "sourceMarkId": "mark-window",
+      "visibleKind": "referable",
+      "visibleId": "referable_000002_b0HZSoQZ",
+      "contentText": "[referable_000002_b0HZSoQZ] Compacted block."
+    }
+  ],
+  "durableVisibleIdCount": 3,
+  "durableResultGroupCount": 1
+}

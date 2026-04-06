@@ -1,0 +1,41 @@
+{
+  "assignedVisibleIds": {
+    "system": {
+      "canonicalId": "msg-system-1",
+      "visibleKind": "protected",
+      "visibleSeq": 1,
+      "visibleBase62": "kSmT5ksR",
+      "assignedVisibleId": "protected_000001_kSmT5ksR",
+      "allocatedAt": "2026-04-06T09:00:00.000Z"
+    },
+    "assistant": {
+      "canonicalId": "msg-assistant-1",
+      "visibleKind": "compressible",
+      "visibleSeq": 2,
+      "visibleBase62": "kxcqb6Gy",
+      "assignedVisibleId": "compressible_000002_kxcqb6Gy",
+      "allocatedAt": "2026-04-06T09:00:00.000Z"
+    },
+    "tool": {
+      "canonicalId": "msg-tool-1",
+      "visibleKind": "compressible",
+      "visibleSeq": 3,
+      "visibleBase62": "GBNXsRC6",
+      "assignedVisibleId": "compressible_000003_GBNXsRC6",
+      "allocatedAt": "2026-04-06T09:00:00.000Z"
+    }
+  },
+  "renderedTexts": [
+    "[protected_000001_kSmT5ksR] System guidance.",
+    "[compressible_000002_kxcqb6Gy] I can help with that.",
+    "Soft compact reminder.",
+    "[compressible_000003_GBNXsRC6] Search results arrive here."
+  ],
+  "reminder": {
+    "kind": "soft-compact",
+    "anchorCanonicalId": "msg-assistant-1",
+    "anchorVisibleId": "compressible_000002_kxcqb6Gy",
+    "visibleId": "reminder_000002_UehAz9Bk",
+    "contentText": "Soft compact reminder."
+  }
+}

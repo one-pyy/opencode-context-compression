@@ -1,0 +1,74 @@
+[
+  {
+    "info": {
+      "id": "msg-user-1",
+      "sessionID": "e2e-runtime--shipped-runtime-tool-replay",
+      "role": "user",
+      "time": {
+        "created": 1
+      },
+      "agent": "atlas",
+      "model": {
+        "providerID": "opencode-context-compression",
+        "modelID": "projection-replay"
+      }
+    },
+    "parts": [
+      {
+        "id": "msg-user-1:text",
+        "sessionID": "e2e-runtime--shipped-runtime-tool-replay",
+        "messageID": "msg-user-1",
+        "type": "text",
+        "text": "[protected_000001_YBZcdfHd] User asks for the diagnostic recap."
+      }
+    ]
+  },
+  {
+    "info": {
+      "id": "msg-assistant-1",
+      "sessionID": "e2e-runtime--shipped-runtime-tool-replay",
+      "role": "assistant",
+      "time": {
+        "created": 2
+      },
+      "agent": "atlas",
+      "model": {
+        "providerID": "opencode-context-compression",
+        "modelID": "projection-replay"
+      }
+    },
+    "parts": [
+      {
+        "id": "msg-assistant-1:text",
+        "sessionID": "e2e-runtime--shipped-runtime-tool-replay",
+        "messageID": "msg-assistant-1",
+        "type": "text",
+        "text": "[compressible_000002_kxcqb6Gy] Assistant begins the recap."
+      }
+    ]
+  },
+  {
+    "info": {
+      "id": "msg-tool-1",
+      "sessionID": "e2e-runtime--shipped-runtime-tool-replay",
+      "role": "tool",
+      "time": {
+        "created": 3
+      },
+      "agent": "atlas",
+      "model": {
+        "providerID": "opencode-context-compression",
+        "modelID": "projection-replay"
+      }
+    },
+    "parts": [
+      {
+        "id": "msg-tool-1:text",
+        "sessionID": "e2e-runtime--shipped-runtime-tool-replay",
+        "messageID": "msg-tool-1",
+        "type": "text",
+        "text": "[compressible_000003_GBNXsRC6] Tool emits the final diagnostic payload."
+      }
+    ]
+  }
+]

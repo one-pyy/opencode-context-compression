@@ -1,0 +1,22 @@
+{
+  "successRelease": {
+    "waited": true,
+    "releasedBy": "lock-succeeded",
+    "reason": "active compaction lock settled successfully"
+  },
+  "failedRelease": {
+    "waited": true,
+    "releasedBy": "lock-failed",
+    "reason": "active compaction lock reached a terminal failure state"
+  },
+  "manualClearRelease": {
+    "waited": true,
+    "releasedBy": "lock-cleared",
+    "reason": "active compaction lock was cleared before settlement"
+  },
+  "immediate": {
+    "waited": false,
+    "releasedBy": "no-lock",
+    "reason": "no active compaction lock"
+  }
+}

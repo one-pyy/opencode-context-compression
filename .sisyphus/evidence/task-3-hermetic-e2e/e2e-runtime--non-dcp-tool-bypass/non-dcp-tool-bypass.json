@@ -1,0 +1,15 @@
+{
+  "nonDcpDecision": {
+    "lane": "passthrough",
+    "blocked": false
+  },
+  "dcpDecision": {
+    "lane": "dcp",
+    "blocked": false
+  },
+  "output": {
+    "args": {
+      "query": "status"
+    }
+  }
+}

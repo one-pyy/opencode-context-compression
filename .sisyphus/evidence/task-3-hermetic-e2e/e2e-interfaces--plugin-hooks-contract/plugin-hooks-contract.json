@@ -1,0 +1,12 @@
+{
+  "exposedHookKeys": [
+    "chat.params",
+    "experimental.chat.messages.transform",
+    "tool",
+    "tool.execute.before"
+  ],
+  "exposedToolKeys": [
+    "compression_mark"
+  ],
+  "indexLineCount": 33
+}

@@ -1,0 +1,116 @@
+{
+  "initialProjection": [
+    "[compressible_000001_YBZcdfHd] User asks for the error investigation summary.",
+    "[compressible_000002_kxcqb6Gy] Assistant begins the investigation and explains the debugging plan.",
+    "[compressible_000003_GBNXsRC6] Tool output includes the stack trace and environment details that can be compacted later.",
+    "[compressible_000004_EaYLLIlx] User asks for the concise outcome after the investigation."
+  ],
+  "beforeCommitProjection": [
+    "[compressible_000001_YBZcdfHd] User asks for the error investigation summary.",
+    "[compressible_000002_kxcqb6Gy] Assistant begins the investigation and explains the debugging plan.",
+    "[compressible_000003_GBNXsRC6] Tool output includes the stack trace and environment details that can be compacted later.",
+    "[compressible_000004_EaYLLIlx] User asks for the concise outcome after the investigation."
+  ],
+  "runInput": {
+    "build": {
+      "sessionId": "e2e-compact-success--full-success-path",
+      "markId": "mark-compact-success-001",
+      "model": "model-success-primary",
+      "executionMode": "compact",
+      "allowDelete": false,
+      "promptText": "Compress the selected assistant and tool span into one concise, stable summary.",
+      "timeoutMs": 9000,
+      "transcript": [
+        {
+          "role": "assistant",
+          "hostMessageId": "msg-assistant-1",
+          "canonicalMessageId": "msg-assistant-1",
+          "sourceStartSeq": 2,
+          "sourceEndSeq": 2,
+          "contentText": "Assistant begins the investigation and explains the debugging plan."
+        },
+        {
+          "role": "tool",
+          "hostMessageId": "msg-tool-1",
+          "canonicalMessageId": "msg-tool-1",
+          "sourceStartSeq": 3,
+          "sourceEndSeq": 3,
+          "contentText": "Tool output includes the stack trace and environment details that can be compacted later."
+        }
+      ]
+    },
+    "maxAttemptsPerModel": 1,
+    "resultGroup": {
+      "sourceStartSeq": 2,
+      "sourceEndSeq": 3,
+      "createdAt": "2026-04-06T16:05:00.000Z",
+      "committedAt": "2026-04-06T16:05:01.000Z"
+    }
+  },
+  "transportCalls": [
+    {
+      "callIndex": 0,
+      "request": {
+        "sessionID": "e2e-compact-success--full-success-path",
+        "markID": "mark-compact-success-001",
+        "model": "model-success-primary",
+        "executionMode": "compact",
+        "allowDelete": false,
+        "promptText": "Compress the selected assistant and tool span into one concise, stable summary.",
+        "transcript": [
+          {
+            "sequenceNumber": 1,
+            "role": "assistant",
+            "hostMessageID": "msg-assistant-1",
+            "canonicalMessageID": "msg-assistant-1",
+            "sourceStartSeq": 2,
+            "sourceEndSeq": 2,
+            "contentText": "Assistant begins the investigation and explains the debugging plan."
+          },
+          {
+            "sequenceNumber": 2,
+            "role": "tool",
+            "hostMessageID": "msg-tool-1",
+            "canonicalMessageID": "msg-tool-1",
+            "sourceStartSeq": 3,
+            "sourceEndSeq": 3,
+            "contentText": "Tool output includes the stack trace and environment details that can be compacted later."
+          }
+        ],
+        "timeoutMs": 9000,
+        "signalState": "missing"
+      },
+      "outcome": {
+        "kind": "success",
+        "rawPayload": {
+          "contentText": "Assistant investigated the issue, captured the stack trace, and isolated the environment mismatch as the likely cause."
+        }
+      }
+    }
+  ],
+  "stored": {
+    "markId": "mark-compact-success-001",
+    "mode": "compact",
+    "sourceStartSeq": 2,
+    "sourceEndSeq": 3,
+    "fragmentCount": 1,
+    "modelName": "model-success-primary",
+    "executionMode": "compact",
+    "createdAt": "2026-04-06T16:05:00.000Z",
+    "committedAt": "2026-04-06T16:05:01.000Z",
+    "payloadSha256": "6f620ff30b183ec22933e244660f7e282bc0a33746c541d567d4ec328a273395",
+    "fragments": [
+      {
+        "fragmentIndex": 0,
+        "sourceStartSeq": 2,
+        "sourceEndSeq": 3,
+        "replacementText": "Assistant investigated the issue, captured the stack trace, and isolated the environment mismatch as the likely cause."
+      }
+    ]
+  },
+  "afterCommitProjection": [
+    "[compressible_000001_YBZcdfHd] User asks for the error investigation summary.",
+    "[referable_000002_VyJlG1IR] Assistant investigated the issue, captured the stack trace, and isolated the environment mismatch as the likely cause.",
+    "[compressible_000004_EaYLLIlx] User asks for the concise outcome after the investigation."
+  ]
+}

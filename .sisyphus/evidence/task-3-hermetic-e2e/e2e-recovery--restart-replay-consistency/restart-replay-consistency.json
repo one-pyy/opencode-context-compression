@@ -1,0 +1,32 @@
+{
+  "lockStateOnRestart": {
+    "kind": "running",
+    "lockPath": "/tmp/restart-replay-locks-MqIua1/locks/e2e-recovery--restart-replay-consistency.lock",
+    "sessionID": "e2e-recovery--restart-replay-consistency",
+    "ageMs": 10,
+    "record": {
+      "version": 1,
+      "sessionID": "e2e-recovery--restart-replay-consistency",
+      "startedAtMs": 0,
+      "updatedAtMs": 0,
+      "note": "in-flight parent compaction before crash",
+      "status": "running"
+    }
+  },
+  "beforeRestartProjection": [
+    "[compressible_000001_YBZcdfHd] User context stays visible around the restarted compaction.",
+    "[referable_000002_TDcbT7r4] Assistant summary survives restart while the parent compaction is still in flight.",
+    "[compressible_000003_GBNXsRC6] Tool details remain visible as the original gap while the parent is missing.",
+    "[compressible_000004_EaYLLIlx] Later user context stays visible after restart replay."
+  ],
+  "afterRestartProjection": [
+    "[compressible_000001_YBZcdfHd] User context stays visible around the restarted compaction.",
+    "[referable_000002_TDcbT7r4] Assistant summary survives restart while the parent compaction is still in flight.",
+    "[compressible_000003_GBNXsRC6] Tool details remain visible as the original gap while the parent is missing.",
+    "[compressible_000004_EaYLLIlx] Later user context stays visible after restart replay."
+  ],
+  "parentCounts": {
+    "groupCount": 0,
+    "fragmentCount": 0
+  }
+}
