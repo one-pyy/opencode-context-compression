@@ -3,14 +3,12 @@
   "markID": "mark-input-001",
   "model": "openai.right/gpt-5.4-mini",
   "executionMode": "compact",
-  "allowDelete": false,
   "promptText": "Compress the frozen transcript.",
   "transcript": [
     {
       "sequenceNumber": 1,
       "role": "assistant",
       "hostMessageID": "host-assistant-1",
-      "canonicalMessageID": "canon-assistant-1",
       "sourceStartSeq": 10,
       "sourceEndSeq": 10,
       "contentText": "Lead context that is still compressible."
@@ -19,7 +17,6 @@
       "sequenceNumber": 2,
       "role": "assistant",
       "hostMessageID": "host-result-1",
-      "canonicalMessageID": "result-block-1",
       "sourceStartSeq": 11,
       "sourceEndSeq": 12,
       "opaquePlaceholderSlot": "S1",
@@ -29,7 +26,6 @@
       "sequenceNumber": 3,
       "role": "tool",
       "hostMessageID": "host-tool-1",
-      "canonicalMessageID": "canon-tool-1",
       "sourceStartSeq": 13,
       "sourceEndSeq": 13,
       "contentText": "Tail tool result that stays compressible."

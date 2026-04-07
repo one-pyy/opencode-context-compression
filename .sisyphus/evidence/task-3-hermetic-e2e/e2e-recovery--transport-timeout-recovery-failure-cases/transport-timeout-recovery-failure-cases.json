@@ -12,14 +12,12 @@
         "markID": "mark-timeout-001",
         "model": "model-primary",
         "executionMode": "compact",
-        "allowDelete": false,
         "promptText": "Compress the selected assistant/tool span into one stable replacement.",
         "transcript": [
           {
             "sequenceNumber": 1,
             "role": "assistant",
             "hostMessageID": "msg-assistant-1",
-            "canonicalMessageID": "msg-assistant-1",
             "sourceStartSeq": 2,
             "sourceEndSeq": 2,
             "contentText": "Assistant investigated the issue in detail."
@@ -28,7 +26,6 @@
             "sequenceNumber": 2,
             "role": "tool",
             "hostMessageID": "msg-tool-1",
-            "canonicalMessageID": "msg-tool-1",
             "sourceStartSeq": 3,
             "sourceEndSeq": 3,
             "contentText": "Tool output with the diagnostic details that can later be compacted."
@@ -51,14 +48,12 @@
         "markID": "mark-malformed-001",
         "model": "model-primary",
         "executionMode": "compact",
-        "allowDelete": false,
         "promptText": "Compress the selected assistant/tool span into one stable replacement.",
         "transcript": [
           {
             "sequenceNumber": 1,
             "role": "assistant",
             "hostMessageID": "msg-assistant-1",
-            "canonicalMessageID": "msg-assistant-1",
             "sourceStartSeq": 2,
             "sourceEndSeq": 2,
             "contentText": "Assistant investigated the issue in detail."
@@ -67,7 +62,6 @@
             "sequenceNumber": 2,
             "role": "tool",
             "hostMessageID": "msg-tool-1",
-            "canonicalMessageID": "msg-tool-1",
             "sourceStartSeq": 3,
             "sourceEndSeq": 3,
             "contentText": "Tool output with the diagnostic details that can later be compacted."

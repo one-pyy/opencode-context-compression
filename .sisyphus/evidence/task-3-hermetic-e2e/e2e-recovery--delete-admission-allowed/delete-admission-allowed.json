@@ -36,14 +36,12 @@
         "markID": "mark-delete-allowed-001",
         "model": "model-delete",
         "executionMode": "delete",
-        "allowDelete": true,
         "promptText": "Delete the selected span with a concise delete notice.",
         "transcript": [
           {
             "sequenceNumber": 1,
             "role": "assistant",
             "hostMessageID": "msg-assistant-1",
-            "canonicalMessageID": "msg-assistant-1",
             "sourceStartSeq": 2,
             "sourceEndSeq": 2,
             "contentText": "Assistant produced removable reasoning."
@@ -52,7 +50,6 @@
             "sequenceNumber": 2,
             "role": "tool",
             "hostMessageID": "msg-tool-1",
-            "canonicalMessageID": "msg-tool-1",
             "sourceStartSeq": 3,
             "sourceEndSeq": 3,
             "contentText": "Tool output contains details that would be deleted if admission were allowed."
