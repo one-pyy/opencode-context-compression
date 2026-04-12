@@ -1,0 +1,9 @@
+{
+  "conventionVersion": 1,
+  "sessionID": "e2e-runtime--shipped-runtime-debug-artifacts",
+  "suite": "runtime",
+  "caseName": "shipped runtime debug artifacts",
+  "networkPolicy": "deny-by-default",
+  "transportPolicy": "inject-safe-transport",
+  "runner": "node-test-runner"
+}

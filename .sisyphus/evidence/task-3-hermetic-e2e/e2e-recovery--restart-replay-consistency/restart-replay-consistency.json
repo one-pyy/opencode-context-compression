@@ -1,7 +1,7 @@
 {
   "lockStateOnRestart": {
     "kind": "running",
-    "lockPath": "/tmp/restart-replay-locks-MqIua1/locks/e2e-recovery--restart-replay-consistency.lock",
+    "lockPath": "/tmp/restart-replay-locks-F8tcZ3/locks/e2e-recovery--restart-replay-consistency.lock",
     "sessionID": "e2e-recovery--restart-replay-consistency",
     "ageMs": 10,
     "record": {

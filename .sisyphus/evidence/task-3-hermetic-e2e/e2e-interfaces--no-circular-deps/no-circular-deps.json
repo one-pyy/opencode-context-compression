@@ -49,7 +49,8 @@
     "/root/_/opencode/opencode-context-compression/src/runtime/chat-params-scheduler.ts": [
       "/root/_/opencode/opencode-context-compression/src/history/history-replay-reader.ts",
       "/root/_/opencode/opencode-context-compression/src/identity/canonical-identity.ts",
-      "/root/_/opencode/opencode-context-compression/src/projection/policy-engine.ts"
+      "/root/_/opencode/opencode-context-compression/src/projection/policy-engine.ts",
+      "/root/_/opencode/opencode-context-compression/src/state/result-group-repository.ts"
     ]
   }
 }

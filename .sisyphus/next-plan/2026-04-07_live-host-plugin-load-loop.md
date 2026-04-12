@@ -40,6 +40,8 @@
   - 大小 `7000` chars
   - 近似 token 数 `4603`
   这个尺寸是按用户纠正后的要求准备的，不再使用超大 payload。（来源：文件生成输出与本地 token 估算输出）
+- 为绕开真实 OpenCode+Bun 宿主中的 tokenizer 依赖兼容问题，运行时 token estimation 已改为 repo-owned `chars / 4` 近似值，不再使用 `tiktoken`、`js-tiktoken` 或 `js-tiktoken/lite`。（来源：实现侧最新决策与代码改动）
+- 已确认的 tokenizer 宿主兼容失败链路包括：`tiktokenModule.get_encoding is not a function`、`Missing 'default' export in module '/root/_/opencode/opencode-context-compression/node_modules/base64-js/index.js'`、以及 `require() async module ".../js-tiktoken/dist/index.cjs|lite.cjs" is unsupported. use "await import()" instead.`；这些尝试均未形成新的 seam/state artifact。（来源：多轮真实宿主 `--print-logs` 结果）
 
 ## 推断与判断
 
@@ -48,6 +50,7 @@
 - [高置信] 用户不希望当前代理做“顺手查根因 / 顺手修复 / 顺手跑测试套件”的扩展动作；未来代理应把自己的职责收敛为**重复运行真实宿主、提供最新错误、记录现场**。（依据：用户原话“不要整天跑test，你只负责实际测试”“如果在插件确定能起来的情况下出了问题，你只需要报告问题即可”）
 - [中置信] 用户口中的“提供测试代码的流程”更像是要求把**真实测试流的上下文结构**写清楚，而不是要求把仓库测试文件全部枚举执行。（依据：当前会话里用户多次强调“实际测试”而非测试套件）
 - [中置信] 如果后续某次真实宿主终于加载成功，用户期望的是立即转入“小 payload + 同会话多轮重复读取 + 只汇报现象”的节奏，而不是重新回到大 payload 或测试套件验证。（依据：用户关于 5000 token、重复读取、只报告问题的纠正）
+- [高置信] 用户已经接受 token 估算从 tokenizer 精确计数降级为 repo-owned 近似值，只要它不再阻断真实宿主链路即可；当前阶段的首要目标是让插件稳定运行，而不是维护 tokenizer 精确性。（依据：用户原话“记录这个问题，然后我们切成字符/4.不要tiktoken了”）
 
 ## 相关上下文入口
 
@@ -59,6 +62,7 @@
 - `src/index.ts` — 当前宿主日志显示被直接加载的插件入口文件；最新宿主错误围绕它的 export 形态展开。
 - `src/config/runtime-config.ts` — 用户已做 `jsonc-parser` 兼容修复的位置；此前曾是第一层真实宿主加载错误的触发点。
 - `src/token-estimation.ts` — 用户已做 `tiktoken` 兼容修复的位置；此前曾是第二层真实宿主加载错误的触发点。
+- `src/token-estimation.ts` — 当前已切换为 repo-owned `chars / 4` 近似估算；这里记录了放弃 tokenizer 依赖后的运行时口径。
 - `live-runtime-proof/random-payload-5k-tokens.txt` — 当前后续真实多轮会话应优先使用的小 payload，而不是超大文件。
 - `logs/seam-observation.jsonl`、`logs/runtime-events.jsonl`、`logs/debug-snapshots/`、`state/` — 真实插件成功加载后必须观察的 repo-owned live artifacts；当前最新实测里均未形成有效现场。
 - `opencode run --print-logs --log-level DEBUG ...` 的宿主输出 — 当前最关键的真实证据来源；直接显示插件装载阶段的错误文本。
@@ -93,6 +97,7 @@
 ## 风险与未决问题
 
 - 当前宿主日志已经到达一个更抽象的错误层：`Plugin export is not a function`。这类错误可能意味着入口模块导出形态、宿主装载协议、构建/转译结果或 TS/ESM 互操作仍存在问题；但当前代理职责不应越界为修复定位。
+- tokenizer 依赖这条线已经做过三轮收敛尝试（`tiktoken`、`js-tiktoken` full、`js-tiktoken/lite`），但都卡在宿主模块加载兼容层；如果未来有人重新尝试 tokenizer 包，应把它视为新的技术方案探索，而不是沿着本轮旧链路继续小修小补。
 - 真实宿主日志在 plugin loading 失败时不给更多 stack trace，因此未来代理需要接受“每一轮只能拿到一层新的真实错误文本”这一现实，而不是指望宿主直接吐出完整根因。
 - provider 层日志里间歇出现 `too_many_requests`，但当前它不是主问题，也不能盖过 plugin loading failure；未来代理应避免把注意力转移到 provider 限流上，除非插件已经成功加载。
 - 如果后续某次修复让插件终于加载成功，测试节奏会从“宿主加载探测”切换到“同会话多轮读取 + repo-owned artifacts 观察”，这是一个明显的阶段切换点，未来代理需要及时调整口径，避免继续停留在加载层错误收集。
