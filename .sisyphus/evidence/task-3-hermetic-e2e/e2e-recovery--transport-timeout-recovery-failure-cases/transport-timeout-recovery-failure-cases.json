@@ -1,8 +1,8 @@
 {
   "baselineProjection": [
-    "[compressible_000001_YBZcdfHd] User question that still needs the assistant and tool context.",
-    "[compressible_000002_kxcqb6Gy] Assistant investigated the issue in detail.",
-    "[compressible_000003_GBNXsRC6] Tool output with the diagnostic details that can later be compacted."
+    "[compressible_000001_Hd] User question that still needs the assistant and tool context.",
+    "[compressible_000002_Gy] Assistant investigated the issue in detail.",
+    "[compressible_000003_C6] Tool output with the diagnostic details that can later be compacted."
   ],
   "timeoutCalls": [
     {

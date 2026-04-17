@@ -1,7 +1,7 @@
 {
   "lockStateOnRestart": {
     "kind": "running",
-    "lockPath": "/tmp/restart-replay-locks-F8tcZ3/locks/e2e-recovery--restart-replay-consistency.lock",
+    "lockPath": "/tmp/restart-replay-locks-R4674q/locks/e2e-recovery--restart-replay-consistency.lock",
     "sessionID": "e2e-recovery--restart-replay-consistency",
     "ageMs": 10,
     "record": {
@@ -14,16 +14,16 @@
     }
   },
   "beforeRestartProjection": [
-    "[compressible_000001_YBZcdfHd] User context stays visible around the restarted compaction.",
-    "[referable_000002_TDcbT7r4] Assistant summary survives restart while the parent compaction is still in flight.",
-    "[compressible_000003_GBNXsRC6] Tool details remain visible as the original gap while the parent is missing.",
-    "[compressible_000004_EaYLLIlx] Later user context stays visible after restart replay."
+    "[compressible_000001_Hd] User context stays visible around the restarted compaction.",
+    "[referable_000002_r4] Assistant summary survives restart while the parent compaction is still in flight.",
+    "[compressible_000003_C6] Tool details remain visible as the original gap while the parent is missing.",
+    "[compressible_000004_lx] Later user context stays visible after restart replay."
   ],
   "afterRestartProjection": [
-    "[compressible_000001_YBZcdfHd] User context stays visible around the restarted compaction.",
-    "[referable_000002_TDcbT7r4] Assistant summary survives restart while the parent compaction is still in flight.",
-    "[compressible_000003_GBNXsRC6] Tool details remain visible as the original gap while the parent is missing.",
-    "[compressible_000004_EaYLLIlx] Later user context stays visible after restart replay."
+    "[compressible_000001_Hd] User context stays visible around the restarted compaction.",
+    "[referable_000002_r4] Assistant summary survives restart while the parent compaction is still in flight.",
+    "[compressible_000003_C6] Tool details remain visible as the original gap while the parent is missing.",
+    "[compressible_000004_lx] Later user context stays visible after restart replay."
   ],
   "parentCounts": {
     "groupCount": 0,

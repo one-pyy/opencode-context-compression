@@ -1,11 +1,11 @@
 {
   "beforeProjection": [
-    "[compressible_000001_YBZcdfHd] User asks whether the old diagnostic span can be removed.",
-    "[compressible_000002_kxcqb6Gy] Assistant produced removable reasoning.",
-    "[compressible_000003_GBNXsRC6] Tool output contains details that would be deleted if admission were allowed."
+    "[compressible_000001_Hd] User asks whether the old diagnostic span can be removed.",
+    "[compressible_000002_Gy] Assistant produced removable reasoning.",
+    "[compressible_000003_C6] Tool output contains details that would be deleted if admission were allowed."
   ],
   "afterProjection": [
-    "[compressible_000001_YBZcdfHd] User asks whether the old diagnostic span can be removed.",
+    "[compressible_000001_Hd] User asks whether the old diagnostic span can be removed.",
     "Delete notice: assistant reasoning and tool details were removed because they are no longer needed."
   ],
   "stored": {
