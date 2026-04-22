@@ -1,9 +1,0 @@
-{
-  "conventionVersion": 1,
-  "sessionID": "e2e-interfaces--plugin-hooks-contract",
-  "suite": "interfaces",
-  "caseName": "plugin hooks contract",
-  "networkPolicy": "deny-by-default",
-  "transportPolicy": "inject-safe-transport",
-  "runner": "node-test-runner"
-}

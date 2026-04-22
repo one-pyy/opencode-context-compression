@@ -1,9 +1,0 @@
-{
-  "conventionVersion": 1,
-  "sessionID": "e2e-plugin-loading--compact-happy-path",
-  "suite": "plugin loading",
-  "caseName": "compact happy path",
-  "networkPolicy": "deny-by-default",
-  "transportPolicy": "inject-safe-transport",
-  "runner": "node-test-runner"
-}

@@ -1,9 +1,0 @@
-{
-  "conventionVersion": 1,
-  "sessionID": "e2e-interfaces--no-circular-deps",
-  "suite": "interfaces",
-  "caseName": "no circular deps",
-  "networkPolicy": "deny-by-default",
-  "transportPolicy": "inject-safe-transport",
-  "runner": "node-test-runner"
-}

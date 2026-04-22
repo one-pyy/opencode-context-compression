@@ -1,5 +1,0 @@
-{
-  "waited": true,
-  "releasedBy": "timeout",
-  "reason": "active compaction lock exceeded the configured timeout"
-}

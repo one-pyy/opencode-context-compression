@@ -1,9 +1,0 @@
-{
-  "conventionVersion": 1,
-  "sessionID": "e2e-recovery--transport-timeout-recovery-failure-cases",
-  "suite": "recovery",
-  "caseName": "transport timeout recovery failure cases",
-  "networkPolicy": "deny-by-default",
-  "transportPolicy": "inject-safe-transport",
-  "runner": "node-test-runner"
-}

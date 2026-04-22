@@ -1,9 +1,0 @@
-{
-  "conventionVersion": 1,
-  "sessionID": "e2e-compact-success--full-success-path",
-  "suite": "compact-success",
-  "caseName": "full success path",
-  "networkPolicy": "deny-by-default",
-  "transportPolicy": "inject-safe-transport",
-  "runner": "node-test-runner"
-}

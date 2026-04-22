@@ -2,7 +2,7 @@
   "blockedResult": {
     "ok": false,
     "errorCode": "DELETE_NOT_ALLOWED",
-    "message": "compression_mark mode='delete' is blocked by the current delete-admission policy."
+    "message": "compression_mark mode=\"delete\" is not allowed in this session. Use mode=\"compact\" instead to compress messages into summaries while preserving important information."
   },
   "projection": [
     "[compressible_000001_Hd] User asks whether the old diagnostic span can be removed.",

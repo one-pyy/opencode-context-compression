@@ -1,9 +1,0 @@
-{
-  "conventionVersion": 1,
-  "sessionID": "e2e-interfaces--reminder-artifact-behavior",
-  "suite": "interfaces",
-  "caseName": "reminder artifact behavior",
-  "networkPolicy": "deny-by-default",
-  "transportPolicy": "inject-safe-transport",
-  "runner": "node-test-runner"
-}

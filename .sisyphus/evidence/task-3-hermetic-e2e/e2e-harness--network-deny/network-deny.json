@@ -1,8 +1,0 @@
-{
-  "sessionID": "e2e-harness--network-deny",
-  "blockedOperations": [
-    "fetch",
-    "http.get",
-    "https.request"
-  ]
-}
