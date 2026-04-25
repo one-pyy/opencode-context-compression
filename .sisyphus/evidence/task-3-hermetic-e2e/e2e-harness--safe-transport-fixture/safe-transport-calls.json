@@ -1,0 +1,29 @@
+[
+  {
+    "callIndex": 0,
+    "stepKind": "success",
+    "request": {
+      "sessionID": "e2e-harness--safe-transport-fixture",
+      "executionMode": "compact",
+      "model": "gpt-5.4-mini"
+    }
+  },
+  {
+    "callIndex": 1,
+    "stepKind": "failure",
+    "request": {
+      "sessionID": "e2e-harness--safe-transport-fixture",
+      "executionMode": "delete",
+      "model": "gpt-5.4-mini"
+    }
+  },
+  {
+    "callIndex": 2,
+    "stepKind": "timeout",
+    "request": {
+      "sessionID": "e2e-harness--safe-transport-fixture",
+      "executionMode": "compact",
+      "model": "gpt-5.4-mini"
+    }
+  }
+]

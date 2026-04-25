@@ -1,0 +1,9 @@
+{
+  "conventionVersion": 1,
+  "sessionID": "e2e-harness--network-deny",
+  "suite": "harness",
+  "caseName": "network deny",
+  "networkPolicy": "deny-by-default",
+  "transportPolicy": "inject-safe-transport",
+  "runner": "node-test-runner"
+}

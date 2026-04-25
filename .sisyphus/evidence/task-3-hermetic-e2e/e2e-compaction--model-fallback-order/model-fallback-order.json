@@ -1,0 +1,137 @@
+[
+  {
+    "callIndex": 0,
+    "request": {
+      "sessionID": "e2e-compaction--model-fallback-order",
+      "markID": "mark-fallback-001",
+      "model": "model-primary",
+      "executionMode": "compact",
+      "promptText": "Compress this range and keep the opaque block intact.",
+      "transcript": [
+        {
+          "sequenceNumber": 1,
+          "role": "assistant",
+          "hostMessageID": "host-1",
+          "sourceStartSeq": 30,
+          "sourceEndSeq": 30,
+          "contentText": "Lead context."
+        },
+        {
+          "sequenceNumber": 2,
+          "role": "assistant",
+          "hostMessageID": "host-opaque",
+          "sourceStartSeq": 31,
+          "sourceEndSeq": 32,
+          "opaquePlaceholderSlot": "S1",
+          "contentText": "<opaque slot=\"S1\">Protected prior result block.</opaque>"
+        },
+        {
+          "sequenceNumber": 3,
+          "role": "tool",
+          "hostMessageID": "host-3",
+          "sourceStartSeq": 33,
+          "sourceEndSeq": 33,
+          "contentText": "Tail context."
+        }
+      ],
+      "timeoutMs": 11000,
+      "signalState": "missing"
+    },
+    "outcome": {
+      "kind": "success",
+      "rawPayload": {
+        "contentText": "Lead summary without the required opaque block."
+      }
+    }
+  },
+  {
+    "callIndex": 1,
+    "request": {
+      "sessionID": "e2e-compaction--model-fallback-order",
+      "markID": "mark-fallback-001",
+      "model": "model-primary",
+      "executionMode": "compact",
+      "promptText": "Compress this range and keep the opaque block intact.",
+      "transcript": [
+        {
+          "sequenceNumber": 1,
+          "role": "assistant",
+          "hostMessageID": "host-1",
+          "sourceStartSeq": 30,
+          "sourceEndSeq": 30,
+          "contentText": "Lead context."
+        },
+        {
+          "sequenceNumber": 2,
+          "role": "assistant",
+          "hostMessageID": "host-opaque",
+          "sourceStartSeq": 31,
+          "sourceEndSeq": 32,
+          "opaquePlaceholderSlot": "S1",
+          "contentText": "<opaque slot=\"S1\">Protected prior result block.</opaque>"
+        },
+        {
+          "sequenceNumber": 3,
+          "role": "tool",
+          "hostMessageID": "host-3",
+          "sourceStartSeq": 33,
+          "sourceEndSeq": 33,
+          "contentText": "Tail context."
+        }
+      ],
+      "timeoutMs": 11000,
+      "signalState": "missing"
+    },
+    "outcome": {
+      "kind": "success",
+      "rawPayload": {
+        "contentText": "Still invalid because the opaque block vanished again."
+      }
+    }
+  },
+  {
+    "callIndex": 2,
+    "request": {
+      "sessionID": "e2e-compaction--model-fallback-order",
+      "markID": "mark-fallback-001",
+      "model": "model-backup",
+      "executionMode": "compact",
+      "promptText": "Compress this range and keep the opaque block intact.",
+      "transcript": [
+        {
+          "sequenceNumber": 1,
+          "role": "assistant",
+          "hostMessageID": "host-1",
+          "sourceStartSeq": 30,
+          "sourceEndSeq": 30,
+          "contentText": "Lead context."
+        },
+        {
+          "sequenceNumber": 2,
+          "role": "assistant",
+          "hostMessageID": "host-opaque",
+          "sourceStartSeq": 31,
+          "sourceEndSeq": 32,
+          "opaquePlaceholderSlot": "S1",
+          "contentText": "<opaque slot=\"S1\">Protected prior result block.</opaque>"
+        },
+        {
+          "sequenceNumber": 3,
+          "role": "tool",
+          "hostMessageID": "host-3",
+          "sourceStartSeq": 33,
+          "sourceEndSeq": 33,
+          "contentText": "Tail context."
+        }
+      ],
+      "timeoutMs": 11000,
+      "signalState": "missing"
+    },
+    "outcome": {
+      "kind": "success",
+      "rawPayload": {
+        "contentText": "Lead summary. <opaque slot=\"S1\">Protected prior result block.</opaque> Tail summary."
+      }
+    }
+  }
+]

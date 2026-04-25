@@ -1,0 +1,143 @@
+[
+  {
+    "callIndex": 0,
+    "request": {
+      "sessionID": "e2e-interfaces--safe-transport-contract",
+      "markID": "mark-001",
+      "model": "openai.right/gpt-5.4-mini",
+      "executionMode": "compact",
+      "promptText": "Compress the marked transcript.",
+      "transcript": [
+        {
+          "sequenceNumber": 1,
+          "role": "user",
+          "hostMessageID": "host-user-1",
+          "sourceStartSeq": 1,
+          "sourceEndSeq": 1,
+          "contentText": "Please summarize the tool work."
+        },
+        {
+          "sequenceNumber": 2,
+          "role": "tool",
+          "hostMessageID": "host-tool-1",
+          "sourceStartSeq": 2,
+          "sourceEndSeq": 2,
+          "contentText": "Fetched detailed project state."
+        }
+      ],
+      "timeoutMs": 15000,
+      "signalState": "missing"
+    },
+    "outcome": {
+      "kind": "success",
+      "rawPayload": {
+        "contentText": "Condensed replacement text."
+      }
+    }
+  },
+  {
+    "callIndex": 1,
+    "request": {
+      "sessionID": "e2e-interfaces--safe-transport-contract",
+      "markID": "mark-001",
+      "model": "openai.right/gpt-5.4-mini",
+      "executionMode": "compact",
+      "promptText": "Compress the marked transcript.",
+      "transcript": [
+        {
+          "sequenceNumber": 1,
+          "role": "user",
+          "hostMessageID": "host-user-1",
+          "sourceStartSeq": 1,
+          "sourceEndSeq": 1,
+          "contentText": "Please summarize the tool work."
+        },
+        {
+          "sequenceNumber": 2,
+          "role": "tool",
+          "hostMessageID": "host-tool-1",
+          "sourceStartSeq": 2,
+          "sourceEndSeq": 2,
+          "contentText": "Fetched detailed project state."
+        }
+      ],
+      "timeoutMs": 15000,
+      "signalState": "missing"
+    },
+    "outcome": {
+      "kind": "success",
+      "rawPayload": {
+        "contentText": 42
+      }
+    }
+  },
+  {
+    "callIndex": 2,
+    "request": {
+      "sessionID": "e2e-interfaces--safe-transport-contract",
+      "markID": "mark-001",
+      "model": "openai.right/gpt-5.4-mini",
+      "executionMode": "compact",
+      "promptText": "Compress the marked transcript.",
+      "transcript": [
+        {
+          "sequenceNumber": 1,
+          "role": "user",
+          "hostMessageID": "host-user-1",
+          "sourceStartSeq": 1,
+          "sourceEndSeq": 1,
+          "contentText": "Please summarize the tool work."
+        },
+        {
+          "sequenceNumber": 2,
+          "role": "tool",
+          "hostMessageID": "host-tool-1",
+          "sourceStartSeq": 2,
+          "sourceEndSeq": 2,
+          "contentText": "Fetched detailed project state."
+        }
+      ],
+      "timeoutMs": 15000,
+      "signalState": "missing"
+    },
+    "outcome": {
+      "kind": "retryable-error",
+      "message": "provider returned a retryable 429",
+      "code": "rate_limited"
+    }
+  },
+  {
+    "callIndex": 3,
+    "request": {
+      "sessionID": "e2e-interfaces--safe-transport-contract",
+      "markID": "mark-001",
+      "model": "openai.right/gpt-5.4-mini",
+      "executionMode": "compact",
+      "promptText": "Compress the marked transcript.",
+      "transcript": [
+        {
+          "sequenceNumber": 1,
+          "role": "user",
+          "hostMessageID": "host-user-1",
+          "sourceStartSeq": 1,
+          "sourceEndSeq": 1,
+          "contentText": "Please summarize the tool work."
+        },
+        {
+          "sequenceNumber": 2,
+          "role": "tool",
+          "hostMessageID": "host-tool-1",
+          "sourceStartSeq": 2,
+          "sourceEndSeq": 2,
+          "contentText": "Fetched detailed project state."
+        }
+      ],
+      "timeoutMs": 15000,
+      "signalState": "missing"
+    },
+    "outcome": {
+      "kind": "timeout",
+      "timeoutMs": 15000
+    }
+  }
+]

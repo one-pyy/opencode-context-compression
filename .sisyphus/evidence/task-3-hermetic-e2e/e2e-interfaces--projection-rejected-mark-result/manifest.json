@@ -1,0 +1,9 @@
+{
+  "conventionVersion": 1,
+  "sessionID": "e2e-interfaces--projection-rejected-mark-result",
+  "suite": "interfaces",
+  "caseName": "projection rejected mark result",
+  "networkPolicy": "deny-by-default",
+  "transportPolicy": "inject-safe-transport",
+  "runner": "node-test-runner"
+}

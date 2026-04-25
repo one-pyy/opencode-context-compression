@@ -1,0 +1,9 @@
+{
+  "conventionVersion": 1,
+  "sessionID": "e2e-runtime--non-dcp-tool-bypass",
+  "suite": "runtime",
+  "caseName": "non dcp tool bypass",
+  "networkPolicy": "deny-by-default",
+  "transportPolicy": "inject-safe-transport",
+  "runner": "node-test-runner"
+}

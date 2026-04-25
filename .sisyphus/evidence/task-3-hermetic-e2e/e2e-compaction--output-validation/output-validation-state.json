@@ -1,0 +1,41 @@
+[
+  {
+    "markId": "mark-existing",
+    "mode": "compact",
+    "sourceStartSeq": 1,
+    "sourceEndSeq": 1,
+    "fragmentCount": 1,
+    "executionMode": "compact",
+    "createdAt": "2026-04-06T12:00:00.000Z",
+    "committedAt": "2026-04-06T12:00:01.000Z",
+    "payloadSha256": "6cb616c9f6a3afb7d9322747a05995c4a74703565d9271dbb2b686b7ce27d451",
+    "fragments": [
+      {
+        "fragmentIndex": 0,
+        "sourceStartSeq": 1,
+        "sourceEndSeq": 1,
+        "replacementText": "Existing replacement that must survive later failures."
+      }
+    ]
+  },
+  {
+    "markId": "mark-delete",
+    "mode": "delete",
+    "sourceStartSeq": 30,
+    "sourceEndSeq": 33,
+    "fragmentCount": 1,
+    "modelName": "model-primary",
+    "executionMode": "delete",
+    "createdAt": "2026-04-06T12:12:00.000Z",
+    "committedAt": "2026-04-06T12:12:01.000Z",
+    "payloadSha256": "42680f164066dec33e2921fcf890ead3580374e83746652b4ff9239d9fed9935",
+    "fragments": [
+      {
+        "fragmentIndex": 0,
+        "sourceStartSeq": 30,
+        "sourceEndSeq": 33,
+        "replacementText": "[deleted span notice]"
+      }
+    ]
+  }
+]

@@ -1,0 +1,56 @@
+{
+  "files": [
+    "src/runtime/runtime-config-loader.ts",
+    "src/runtime/prompt-resolver.ts",
+    "src/history/history-replay-reader.ts",
+    "src/state/result-group-repository.ts",
+    "src/identity/canonical-identity.ts",
+    "src/projection/policy-engine.ts",
+    "src/projection/reminder-service.ts",
+    "src/projection/projection-builder.ts",
+    "src/compaction/input-builder.ts",
+    "src/compaction/output-validation.ts",
+    "src/runtime/compaction-transport.ts",
+    "src/compaction/runner.ts",
+    "src/runtime/send-entry-gate.ts",
+    "src/runtime/chat-params-scheduler.ts"
+  ],
+  "graph": {
+    "/root/_/opencode/my_plugins/opencode-context-compression/src/runtime/runtime-config-loader.ts": [],
+    "/root/_/opencode/my_plugins/opencode-context-compression/src/runtime/prompt-resolver.ts": [
+      "/root/_/opencode/my_plugins/opencode-context-compression/src/runtime/runtime-config-loader.ts"
+    ],
+    "/root/_/opencode/my_plugins/opencode-context-compression/src/history/history-replay-reader.ts": [],
+    "/root/_/opencode/my_plugins/opencode-context-compression/src/state/result-group-repository.ts": [],
+    "/root/_/opencode/my_plugins/opencode-context-compression/src/identity/canonical-identity.ts": [
+      "/root/_/opencode/my_plugins/opencode-context-compression/src/history/history-replay-reader.ts"
+    ],
+    "/root/_/opencode/my_plugins/opencode-context-compression/src/projection/policy-engine.ts": [
+      "/root/_/opencode/my_plugins/opencode-context-compression/src/history/history-replay-reader.ts"
+    ],
+    "/root/_/opencode/my_plugins/opencode-context-compression/src/projection/reminder-service.ts": [],
+    "/root/_/opencode/my_plugins/opencode-context-compression/src/projection/projection-builder.ts": [
+      "/root/_/opencode/my_plugins/opencode-context-compression/src/identity/canonical-identity.ts",
+      "/root/_/opencode/my_plugins/opencode-context-compression/src/history/history-replay-reader.ts",
+      "/root/_/opencode/my_plugins/opencode-context-compression/src/state/result-group-repository.ts",
+      "/root/_/opencode/my_plugins/opencode-context-compression/src/projection/policy-engine.ts",
+      "/root/_/opencode/my_plugins/opencode-context-compression/src/projection/reminder-service.ts"
+    ],
+    "/root/_/opencode/my_plugins/opencode-context-compression/src/compaction/input-builder.ts": [],
+    "/root/_/opencode/my_plugins/opencode-context-compression/src/compaction/output-validation.ts": [],
+    "/root/_/opencode/my_plugins/opencode-context-compression/src/runtime/compaction-transport.ts": [],
+    "/root/_/opencode/my_plugins/opencode-context-compression/src/compaction/runner.ts": [
+      "/root/_/opencode/my_plugins/opencode-context-compression/src/runtime/compaction-transport.ts",
+      "/root/_/opencode/my_plugins/opencode-context-compression/src/state/result-group-repository.ts",
+      "/root/_/opencode/my_plugins/opencode-context-compression/src/compaction/input-builder.ts",
+      "/root/_/opencode/my_plugins/opencode-context-compression/src/compaction/output-validation.ts"
+    ],
+    "/root/_/opencode/my_plugins/opencode-context-compression/src/runtime/send-entry-gate.ts": [],
+    "/root/_/opencode/my_plugins/opencode-context-compression/src/runtime/chat-params-scheduler.ts": [
+      "/root/_/opencode/my_plugins/opencode-context-compression/src/history/history-replay-reader.ts",
+      "/root/_/opencode/my_plugins/opencode-context-compression/src/identity/canonical-identity.ts",
+      "/root/_/opencode/my_plugins/opencode-context-compression/src/projection/policy-engine.ts",
+      "/root/_/opencode/my_plugins/opencode-context-compression/src/state/result-group-repository.ts"
+    ]
+  }
+}

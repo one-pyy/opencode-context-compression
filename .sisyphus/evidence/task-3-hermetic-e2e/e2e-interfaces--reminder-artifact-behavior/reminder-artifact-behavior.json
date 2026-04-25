@@ -1,0 +1,126 @@
+{
+  "beforeReplacement": [
+    {
+      "source": "canonical",
+      "role": "system",
+      "canonicalId": "msg-system-1",
+      "visibleKind": "protected",
+      "visibleId": "protected_000001_sR",
+      "contentText": "[protected_000001_sR] System guidance.",
+      "parts": [
+        {
+          "type": "text",
+          "text": "System guidance."
+        }
+      ],
+      "hostMessage": {
+        "info": {
+          "id": "msg-system-1",
+          "role": "system"
+        },
+        "parts": [
+          {
+            "type": "text",
+            "text": "System guidance."
+          }
+        ]
+      }
+    },
+    {
+      "source": "canonical",
+      "role": "assistant",
+      "canonicalId": "msg-assistant-1",
+      "visibleKind": "compressible",
+      "visibleId": "compressible_000002_Gy",
+      "contentText": "[compressible_000002_Gy] I can help with that.",
+      "parts": [
+        {
+          "type": "text",
+          "text": "I can help with that."
+        }
+      ],
+      "hostMessage": {
+        "info": {
+          "id": "msg-assistant-1",
+          "role": "assistant"
+        },
+        "parts": [
+          {
+            "type": "text",
+            "text": "I can help with that."
+          }
+        ]
+      }
+    },
+    {
+      "source": "reminder",
+      "role": "user",
+      "visibleId": "reminder_000002_Bk",
+      "contentText": "Compress soon."
+    },
+    {
+      "source": "canonical",
+      "role": "tool",
+      "canonicalId": "msg-tool-1",
+      "visibleKind": "compressible",
+      "visibleId": "compressible_000003_C6",
+      "contentText": "[compressible_000003_C6] Search results arrive here.",
+      "parts": [
+        {
+          "type": "text",
+          "text": "Search results arrive here."
+        }
+      ],
+      "hostMessage": {
+        "info": {
+          "id": "msg-tool-1",
+          "role": "tool"
+        },
+        "parts": [
+          {
+            "type": "text",
+            "text": "Search results arrive here."
+          }
+        ]
+      }
+    }
+  ],
+  "afterReplacement": [
+    {
+      "source": "canonical",
+      "role": "system",
+      "canonicalId": "msg-system-1",
+      "visibleKind": "protected",
+      "visibleId": "protected_000001_sR",
+      "contentText": "[protected_000001_sR] System guidance.",
+      "parts": [
+        {
+          "type": "text",
+          "text": "System guidance."
+        }
+      ],
+      "hostMessage": {
+        "info": {
+          "id": "msg-system-1",
+          "role": "system"
+        },
+        "parts": [
+          {
+            "type": "text",
+            "text": "System guidance."
+          }
+        ]
+      }
+    },
+    {
+      "source": "result-group",
+      "role": "assistant",
+      "sourceMarkId": "mark-window",
+      "visibleKind": "referable",
+      "visibleId": "referable_000002_QZ",
+      "contentText": "[referable_000002_QZ~referable_000003_QZ] Compacted block."
+    }
+  ],
+  "durableVisibleIdCount": 3,
+  "durableResultGroupCount": 1
+}
