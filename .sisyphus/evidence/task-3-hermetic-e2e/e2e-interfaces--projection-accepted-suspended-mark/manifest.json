@@ -1,0 +1,9 @@
+{
+  "conventionVersion": 1,
+  "sessionID": "e2e-interfaces--projection-accepted-suspended-mark",
+  "suite": "interfaces",
+  "caseName": "projection accepted suspended mark",
+  "networkPolicy": "deny-by-default",
+  "transportPolicy": "inject-safe-transport",
+  "runner": "node-test-runner"
+}

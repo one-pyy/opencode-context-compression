@@ -118,7 +118,13 @@
       "sourceMarkId": "mark-window",
       "visibleKind": "referable",
       "visibleId": "referable_000002_QZ",
-      "contentText": "[referable_000002_QZ~referable_000003_QZ] Compacted block."
+      "contentText": "[referable_000002_QZ~referable_000003_QZ] Compacted block.",
+      "parts": [
+        {
+          "type": "reasoning",
+          "text": "compressed"
+        }
+      ]
     }
   ],
   "durableVisibleIdCount": 3,
