@@ -136,26 +136,15 @@ export function createCompressionMarkTool(
       "Compact preserves protected originals. Delete may remove user originals, including short messages, so first verify that their still-valid meaning and scope will survive in the result or in checked, discoverable local materials. System messages remain protected.\n\n" +
       "## Delete range and preparation:\n" +
       "Delete can consume complete applied compact summaries plus uncovered originals. Include each summary fragment in full. A summary fragment shows up in context as a `[referable_...~referable_...]` range: pass those two markers as the range endpoints to consume it (a `compression_inspect` call with `mode=delete` lists each fragment's marker pair as its `from` and `to`), or use host visible IDs that bracket the whole fragment (the nearest visible messages before and after it). Either way the fragment must be covered completely. Write and verify still-valid requirements, preferences, conclusions, evidence boundaries and unresolved work in discoverable project-local files before marking; include file paths and essential current facts in hint. Once delete takes effect, compression_recall cannot retrieve its source range. Age or completion alone does not justify deletion. If the assembled input is too large, split it into independent legal ranges; a failed attempt leaves existing content available.\n\n" +
-      "## Hint (optional):\n" +
-      "通过 hint 明确指定选区内必须保留的关键事实、精确参数、用户约束、决定、证据限制、未决事项；有独立资料时保留完整路径和用途，并说明哪些过程可以简化。普通 compact 的明确结论可直接进入摘要；hint 不替代事实核对或需完整保存的原件。关键保留项必须进入最终 `compression_output`，只写入 `plan` 或 `explanation` 不算保留；hint 不能伪造事实或把助手建议升级为用户授权。\n\n" +
-      "**Three types of hints:**\n" +
-      "1. **任务完成 / 已外化** — 仅在结论、必要证据和理由已明确，且不再需要逐条细节时说明任务完成；有独立文件时附资料入口：\n" +
-      "   - '修复已完成。保留选区结论中的根因、修复行为、验证结果与限制，精简实现过程；这些结论直接进入摘要。'\n" +
-      "   - 'Search results externalized to .sisyphus/tmp/work/search-2026-w19.md — keep path and purpose, drop dump bodies.'\n" +
-      "2. **Must-preserve items** — Name specific entities, decisions, or constraints that must survive:\n" +
-      "   - 'Preserve candidate names: Mini Shai-Hulud, NuGet malicious packages, Antel TuID, FastSim.'\n" +
-      "   - 'Keep de-prioritization rationale for each rejected option.'\n" +
-      "3. **Drop authorization** — Explicitly allow compression of verbose content:\n" +
-      "   - 'Do not preserve each search result verbatim.'\n" +
-      "   - 'Compress intermediate exploration steps.'\n\n" +
-      "The compressor treats named entities in hints as highest priority and will preserve them even if they would otherwise be summarized.\n\n" +
+      "## Hint\n" +
+      "每次标记由主模型决定工作记录的取舍。按选区逐项给出仍生效的用户要求、权限和最终决定及理由，关键事实和参数、验证结果与限制、必要负结果、未决项、恢复路径和用途。说明被取代的结论及可省略过程。没有保留项时说明原因。压缩模型对照原文核实、合并和表达，不得把建议升级为授权。保留项须进入 compression_output。\n\n" +
       "## Example usage:\n" +
       "```json\n" +
       "{\n" +
       '  "mode": "compact",\n' +
       '  "from": "compressible_000123_ab",\n' +
       '  "to": "compressible_000130_q7",\n' +
-      '  "hint": "调查已完成。保留选区内最终方案、验证依据、可复用理由和用户约束，精简已被结论替代的探索过程。"\n' +
+      '  "hint": "保留用户限定的本地范围和端口改为 8080 后本地连通的验证结果，远端未测。重启无效，省略重复日志。"\n' +
       "}\n" +
       "```\n\n" +
       "## What happens after:\n" +
@@ -173,8 +162,8 @@ export function createCompressionMarkTool(
       to: tool.schema.string().min(1).describe(
         "The visible message ID where the range ends (format: <visible-type>_<seq6>_<check_sum>, with a 2-character checksum suffix)"
       ),
-      hint: tool.schema.string().optional().describe(
-        "Optional guidance: signal task completion ('Task done, compress to links'), name must-preserve items ('Keep candidates X, Y, Z'), or authorize drops ('Compress exploration verbatim'). Named entities are always preserved."
+      hint: tool.schema.string().trim().min(1).describe(
+        "按最新上下文指定有效信息、证据边界、未决项、恢复入口和失效内容。"
       ),
     },
     async execute(args, context) {

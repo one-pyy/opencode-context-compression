@@ -8,7 +8,16 @@ function projection(marker: string): ProjectedMessageSet {
 }
 
 function snapshot(sessionID: string): CompressionStatsSnapshot {
-  return { sessionID, protectedTokenCount: 0, deletableTokenCount: 0, compressibleTokenCount: 0, reasoningTokenCount: 0, updatedAt: "now" };
+  return {
+    sessionID,
+    protectedTokenCount: 0,
+    deletableTokenCount: 0,
+    compressibleTokenCount: 0,
+    reasoningTokenCount: 0,
+    globalReviewProgressPercent: 0,
+    globalReviewCount: 0,
+    updatedAt: "now",
+  };
 }
 
 test("stats scheduler coalesces pending projections and publishes only the latest", async () => {

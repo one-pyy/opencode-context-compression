@@ -8,7 +8,7 @@ const OPAQUE_ONLY_WINDOW_HAN_LIMIT = 50;
 const OPAQUE_ONLY_WINDOW_WORD_LIMIT = 30;
 
 // Stop at each section's first closing tag so earlier examples stay in their window.
-const TRAILING_SCRATCHPAD_PATTERN = /(?:^|\n)(<scratchpad>\s*<ephemeral>(?:(?!<\/ephemeral>)[\s\S])*<\/ephemeral>\s*<durable>(?:(?!<\/durable>)[\s\S])*<\/durable>\s*<\/scratchpad>)\s*$/u;
+const TRAILING_SCRATCHPAD_PATTERN = /(?:^|\n)(<work_record>(?:(?!<\/?work_record\b)[\s\S])*<\/work_record>)\s*$/u;
 
 function isShortOpaqueOnlyWindowText(text: string): boolean {
   const hanCount = (text.match(/\p{Script=Han}/gu) ?? []).length;

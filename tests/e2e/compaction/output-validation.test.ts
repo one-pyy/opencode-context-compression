@@ -99,7 +99,7 @@ test(
       "Existing replacement that must survive later failures.",
     );
 
-    const scratchpad = "<scratchpad>\n<ephemeral>\n已完成检查：失败来自错误端口，修正后本地连接恢复；重启未改变结果。\n</ephemeral>\n<durable>\n单会话范围。\n</durable>\n</scratchpad>";
+    const scratchpad = "<work_record>\n\n已完成检查：失败来自错误端口，修正后本地连接恢复；重启未改变结果。\n\n\n单会话范围。\n\n</work_record>";
     const explanationTransport = createScriptedCompactionTransport([
       {
         kind: "success",

@@ -43,6 +43,12 @@ export function createStaticReminderService(
   } satisfies ReminderService;
 }
 
+export const CPMARK_REMINDER_TEXT = `<system-reminder>
+别忘了cpmark，这次不用调用inspect，用之前的就好。cpmark完继续之前的任务。如果之前的任务已结束，同样结束。如果上一轮已经完成cpmark，且成功标记的token总数已达到预期，则忽略本次压缩提醒。
+</system-reminder>`;
+
+const CPMARK_USER_REMINDER_INTERVAL = 3;
+
 export interface ConfiguredReminderServiceOptions {
   readonly hsoft: number;
   readonly hhard: number;
@@ -50,6 +56,7 @@ export interface ConfiguredReminderServiceOptions {
   readonly softRepeatEveryTokens: number;
   readonly hardRepeatEveryTokens: number;
   readonly allowDelete: boolean;
+  readonly cpmarkThreshold?: number;
   readonly promptTextByKind: Readonly<Record<ReminderKind, string>>;
   readonly retirePromptText?: string;
 }
@@ -65,23 +72,40 @@ export function createConfiguredReminderService(
       const reminders: ReminderArtifact[] = [];
       let compressibleTokens = 0;
       let summaryTokens = 0;
+      let protectedTokens = 0;
+      let cpmarkHighReminderCount = 0;
       let nextSoft = options.hsoft;
       let nextHard = options.hhard;
 
       messages.forEach((message) => {
         if (message.source === "result-group" && message.visibleKind === "referable") {
           summaryTokens += message.visibleTokenCount ?? Math.ceil(message.contentText.length / 4);
+        } else if (message.source === "result-group") {
+          protectedTokens += message.visibleTokenCount ?? Math.ceil(message.contentText.length / 4);
         }
+
+        const policy = message.source === "canonical" && message.canonicalId !== undefined
+          ? policiesByCanonicalId.get(message.canonicalId)
+          : undefined;
+        if (policy?.visibleKind === "protected") {
+          protectedTokens += message.visibleTokenCount ?? Math.ceil(message.contentText.length / 4);
+        } else if (policy?.visibleKind === "compressible") {
+          compressibleTokens += policy.tokenCount;
+        }
+
+        const cpmarkHigh = options.cpmarkThreshold !== undefined &&
+          summaryTokens + compressibleTokens > options.cpmarkThreshold + protectedTokens;
+        if (!cpmarkHigh) {
+          cpmarkHighReminderCount = 0;
+        }
+
         if (message.source !== "canonical" || message.canonicalId === undefined) {
           return;
         }
-
-        const policy = policiesByCanonicalId.get(message.canonicalId);
         if (policy?.visibleKind !== "compressible") {
           return;
         }
 
-        compressibleTokens += policy.tokenCount;
         // Later summaries must not rewrite the reminder or inspect pair in an unchanged prefix.
         const retireSummaries = options.allowDelete && summaryTokens > (options.hdelete ?? 60_000);
         const inspectMode = retireSummaries ? "delete" : "compact";
@@ -114,6 +138,21 @@ export function createConfiguredReminderService(
           return;
         }
 
+        let cpmarkUserReminder: ReminderArtifact["cpmarkUserReminder"];
+        if (cpmarkHigh) {
+          cpmarkHighReminderCount += 1;
+          if ((cpmarkHighReminderCount - 1) % CPMARK_USER_REMINDER_INTERVAL === 0) {
+            cpmarkUserReminder = Object.freeze({
+              visibleId: buildStableVisibleId(
+                "reminder",
+                policy.visibleSeq,
+                `${selectedKind}:${policy.canonicalId}:${selectedMilestone}:cpmark-user`,
+              ),
+              contentText: CPMARK_REMINDER_TEXT,
+            });
+          }
+        }
+
         // Consume every crossed milestone, but emit only the highest one at this anchor.
         const inspectListing = buildCompressionInspectListing({
           messages,
@@ -123,7 +162,7 @@ export function createConfiguredReminderService(
           resultGroups: state.resultGroups,
         });
         const guidance = selectedKind.startsWith("hard")
-          ? `当前可压缩原文共 ${compressibleTokens} 词元，建议本轮标记覆盖超过 ${Math.floor(compressibleTokens * 2 / 3)} 词元。按完整任务选区；符合条件的内容不足时说明原因，优先保留仍需使用的上下文。按成功 compact 标记返回的 tokenCount 合计，重叠覆盖只计一次；这是建议覆盖量，不是预计净节省量。`
+          ? `当前可压缩原文共 ${compressibleTokens} 词元，建议本轮标记覆盖超过 ${Math.floor(compressibleTokens * 2 / 3)} 词元。按完整任务选区；符合条件的内容不足时说明原因。必须保留仍需要的项目规则、指引、任务文件，优先保留仍需使用的上下文。按成功 compact 标记返回的 tokenCount 合计，重叠覆盖只计一次；这是建议覆盖量，不是预计净节省量。`
           : undefined;
         const contentText = [
           options.promptTextByKind[selectedKind],
@@ -143,6 +182,7 @@ export function createConfiguredReminderService(
             contentText,
             ...(inspectListing === undefined ? {} : { inspectListing }),
             inspectInput: { mode: inspectMode, to: policy.visibleId },
+            ...(cpmarkUserReminder === undefined ? {} : { cpmarkUserReminder }),
           } satisfies ReminderArtifact),
         );
       });

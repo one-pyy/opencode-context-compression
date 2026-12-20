@@ -126,7 +126,7 @@ test(
 
     const hostHistory = [
       hostEntry(1, createMessage("msg-system-1", "system", "System guidance.")),
-      hostEntry(2, createMessage("msg-assistant-1", "assistant", "I can help with that.")),
+      hostEntry(2, createMessage("msg-assistant-1", "assistant", "I can help with that. This assistant turn contains enough compressible work to exceed the protected prefix.")),
       hostEntry(3, createMessage("msg-tool-1", "tool", "Search results arrive here.")),
     ] as const;
     const originalMessageIds = hostHistory.map((entry) => entry.message.info.id);
@@ -169,6 +169,7 @@ test(
         softRepeatEveryTokens: 10_000,
         hardRepeatEveryTokens: 10_000,
         allowDelete: false,
+        cpmarkThreshold: 1,
         promptTextByKind: {
           "soft-compact": "Compress soon.",
           "soft-delete": "Delete when safe.",
@@ -182,6 +183,18 @@ test(
       sessionId: fixture.sessionID, replacementGateOpen: true,
     });
     assert.equal(beforeReplacement.reminders.length, 1);
+    assert.ok(
+      beforeReplacement.reminders[0]?.cpmarkUserReminder,
+      JSON.stringify({
+        reminders: beforeReplacement.reminders,
+        policies: beforeReplacement.state.messagePolicies,
+        messages: beforeReplacement.messages.map((message) => ({
+          canonicalId: message.canonicalId,
+          visibleKind: message.visibleKind,
+          visibleTokenCount: message.visibleTokenCount,
+        })),
+      }),
+    );
     assert.equal(beforeReplacement.messages[2]?.source, "reminder");
     assert.equal(beforeReplacement.messages[2]?.role, "assistant");
     assert.equal(beforeReplacement.messages[2]?.contentText, "Compress soon.");
@@ -189,6 +202,26 @@ test(
       beforeReplacement.messages[2]?.reminderToolName,
       "opencode_context_compression_notice",
     );
+    assert.deepEqual(
+      beforeReplacement.messages.slice(2, 5).map((message) => [message.source, message.role]),
+      [["reminder", "assistant"], ["synthetic", "assistant"], ["synthetic", "user"]],
+    );
+    assert.match(beforeReplacement.messages[4]?.contentText ?? "", /别忘了cpmark/u);
+    const cpmarkUserPart = beforeReplacement.messages[4]?.parts?.[0];
+    assert.equal(cpmarkUserPart?.type, "text");
+    assert.equal(cpmarkUserPart?.type === "text" && cpmarkUserPart.synthetic, true);
+    const materialized = projectProjectionToEnvelopes(beforeReplacement);
+    const noticeIndex = materialized.findIndex((message) => message.parts.some(
+      (part) => part.type === "tool" && part.tool === "opencode_context_compression_notice",
+    ));
+    const inspectIndex = materialized.findIndex((message) => message.parts.some(
+      (part) => part.type === "tool" && part.tool === "compression_inspect",
+    ));
+    const cpmarkUserIndex = materialized.findIndex((message) =>
+      message.info.role === "user" && message.parts.some(
+        (part) => part.type === "text" && part.text.includes("别忘了cpmark"),
+      ));
+    assert.ok(noticeIndex >= 0 && noticeIndex < inspectIndex && inspectIndex < cpmarkUserIndex);
 
     await resultGroups.upsertCompleteGroup({
       markId: "mark-window",
@@ -218,6 +251,7 @@ test(
     assert.deepEqual(hostHistory.map((entry) => entry.message.info.id), originalMessageIds);
     assert.equal(sidecar.listVisibleIDs().length, hostHistory.length);
     assert.equal(sidecar.listResultGroups().length, 1);
+    assert.doesNotMatch(JSON.stringify(afterReplacement.messages), /别忘了cpmark/u);
 
     const evidencePath = await fixture.evidence.writeJson(
       "reminder-artifact-behavior",

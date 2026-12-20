@@ -318,6 +318,22 @@ function injectReminderArtifacts(
           } satisfies ProjectedPromptMessage),
         );
       }
+
+      if (reminder.cpmarkUserReminder !== undefined) {
+        projected.push(
+          Object.freeze({
+            source: "synthetic",
+            role: "user",
+            visibleId: reminder.cpmarkUserReminder.visibleId,
+            contentText: reminder.cpmarkUserReminder.contentText,
+            parts: [{
+              type: "text",
+              text: reminder.cpmarkUserReminder.contentText,
+              synthetic: true,
+            }],
+          } satisfies ProjectedPromptMessage),
+        );
+      }
     });
   });
 

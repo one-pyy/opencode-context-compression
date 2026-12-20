@@ -13,6 +13,14 @@ import {
 } from "../../../src/tools/compression-mark.js";
 import { createHermeticE2EFixture } from "../harness/fixture.js";
 
+test("model-facing mark schema requires a nonblank retention hint", () => {
+  const { hint } = createCompressionMarkTool().args;
+  assert.ok("safeParse" in hint && typeof hint.safeParse === "function");
+  assert.equal(hint.safeParse(undefined).success, false);
+  assert.equal(hint.safeParse("  ").success, false);
+  assert.equal(hint.safeParse("保留本地验证结果").success, true);
+});
+
 test(
   "compression_mark accepts one visible-id range and returns markId while rejecting legacy or batch inputs",
   { concurrency: false },

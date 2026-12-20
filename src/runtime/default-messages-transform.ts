@@ -53,6 +53,7 @@ export function createDefaultMessagesTransformProjector(
 
       try {
         const resultGroups = createResultGroupRepository(sidecar);
+        const isSubagentSession = await options.isSubagentSession(sessionId);
         const projectionBuilder = createProjectionBuilder({
           historyReplayReader: createHistoryReplayReaderFromSessionMessages({
             readSessionMessages: async (sessionId) => {
@@ -67,7 +68,7 @@ export function createDefaultMessagesTransformProjector(
           policyEngine: createFlatPolicyEngine({
             smallUserMessageThreshold:
               options.runtimeConfig.smallUserMessageThreshold,
-            protectAllUserMessages: await options.isSubagentSession(sessionId),
+            protectAllUserMessages: isSubagentSession,
           }),
           resultGroupRepository: resultGroups,
           canonicalIdentityService: createCanonicalIdentityService({
@@ -84,6 +85,7 @@ export function createDefaultMessagesTransformProjector(
             hardRepeatEveryTokens:
               options.runtimeConfig.reminder.hardRepeatEveryTokens,
             allowDelete: options.runtimeConfig.allowDelete,
+            cpmarkThreshold: options.runtimeConfig.reminder.cpmarkThreshold,
             promptTextByKind: {
               "soft-compact":
                 options.runtimeConfig.reminder.prompts.compactOnly.soft.text,
@@ -98,10 +100,11 @@ export function createDefaultMessagesTransformProjector(
           leadingUserPromptText: options.runtimeConfig.leadingUserPromptText,
         });
 
-        return await projectionBuilder.build({
+        const projection = await projectionBuilder.build({
           sessionId,
           replacementGateOpen: input.replacementGateOpen,
         });
+        return { ...projection, isSubagentSession };
       } finally {
         sidecar.close();
       }

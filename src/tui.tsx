@@ -17,6 +17,8 @@ interface CompressionStats {
   deletableTokenCount: number
   compressibleTokenCount: number
   reasoningTokenCount: number
+  globalReviewProgressPercent: number
+  globalReviewCount: number
 }
 
 function toNumber(v: unknown): number {
@@ -35,6 +37,8 @@ function readStats(sessionId: string): CompressionStats | undefined {
       deletableTokenCount: toNumber(parsed.deletableTokenCount),
       compressibleTokenCount: toNumber(parsed.compressibleTokenCount),
       reasoningTokenCount: toNumber(parsed.reasoningTokenCount),
+      globalReviewProgressPercent: toNumber(parsed.globalReviewProgressPercent),
+      globalReviewCount: toNumber(parsed.globalReviewCount),
     }
   } catch {
     return undefined
@@ -245,6 +249,10 @@ function CompressionPanel(props: { api: TuiPluginApi; sessionId: string }) {
           <text>
             <span style={{ fg: theme().textMuted }}>{"think "}</span>
             <span style={{ fg: theme().textMuted }}>{fmt(stats()!.reasoningTokenCount)}</span>
+          </text>
+          <text>
+            <span style={{ fg: theme().textMuted }}>{"review "}</span>
+            <span style={{ fg: theme().textMuted }}>{`${stats()!.globalReviewProgressPercent}% / ${stats()!.globalReviewCount}次`}</span>
           </text>
         </>
       )}

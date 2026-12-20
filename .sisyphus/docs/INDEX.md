@@ -24,7 +24,7 @@ Current Stage: 实现参考与验收
 
 ## Compaction
 
-[compaction/reminder-system.md] — 已实现：reminder 语义、token 口径、cadence、摘要退役追加指令与 inspect 工具载体
+[提醒系统](compaction/reminder-system.md) — 压缩与退役提醒、词元口径、全局审视和接任判断的触发与持久化
 [compaction/allow-delete.md] — delete 准入、有效信息提炼、混合输入与保留标准
 [compaction/mark-tool-contract.md] — 已实现：`compression_mark` / `compression_inspect` 公共契约与 replay 入口语义
 [compaction/recall-tool-contract.md] — `compression_recall` 原始内容回查、delete 生效覆盖拒绝与错误契约
@@ -45,7 +45,7 @@ Current Stage: 实现参考与验收
 [operator/compression-mark-usage.md] — 已实现：`compression_mark` / `compression_inspect` 工具使用说明与常见错误
 [operator/json-snapshot-trimming.md] — 已实现：调试快照 JSON 的安全读取方法
 [operator/runtime-config-live-validation-runbook.md] — 已实现：runtime config 在真实宿主中的验证 runbook
-[operator/tui-panel.md] — 已实现：右侧栏 TUI 面板（三档 token + cache/tool spark）的数据通道与启用方式
+[右侧栏面板](operator/tui-panel.md) — 四档词元、审视进度与次数、缓存及工具图表的数据通道与启用方式
 
 ## Prompting
 

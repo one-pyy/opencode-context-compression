@@ -15,6 +15,7 @@ export const SIDECAR_TABLE_NAMES = [
   "result_fragments",
   "compaction_failures",
   "toast_events",
+  "global_review_state",
 ] as const;
 
 export const SIDECAR_INDEX_NAMES = [
@@ -24,7 +25,7 @@ export const SIDECAR_INDEX_NAMES = [
 ] as const;
 
 export const SIDECAR_SCHEMA_META = {
-  schema_version: "2",
+  schema_version: "3",
   truth_model: "history-replay-result-groups",
 } as const;
 
@@ -32,6 +33,14 @@ type AllowedTableName = (typeof SIDECAR_TABLE_NAMES)[number];
 
 const EXPECTED_TABLE_COLUMNS: Record<AllowedTableName, readonly string[]> = {
   schema_meta: ["key", "value"],
+  global_review_state: [
+    "singleton",
+    "accumulated_tokens",
+    "review_count",
+    "pending_message_id",
+    "pending_part_id",
+    "pending_takeover",
+  ],
   visible_sequence_allocations: [
     "canonical_id",
     "visible_seq",
@@ -104,6 +113,7 @@ export async function openLockedSessionSidecarDatabase(
 export function ensureLockedSidecarSchema(database: SqliteDatabase): void {
   migrateResultGroupsAppliedColumn(database);
   migrateCompactionFailuresTable(database);
+  database.exec(`DROP TABLE IF EXISTS ${quoteIdentifier("pending_global_review")}`);
   dropKnownLegacyTables(database);
 
   database.exec(`
@@ -141,6 +151,15 @@ export function ensureLockedSidecarSchema(database: SqliteDatabase): void {
       replacement_text TEXT NOT NULL,
       PRIMARY KEY (mark_id, fragment_index),
       FOREIGN KEY (mark_id) REFERENCES result_groups(mark_id) ON DELETE CASCADE
+    );
+
+    CREATE TABLE IF NOT EXISTS global_review_state (
+      singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
+      accumulated_tokens INTEGER NOT NULL DEFAULT 0 CHECK (accumulated_tokens >= 0),
+      review_count INTEGER NOT NULL DEFAULT 0 CHECK (review_count >= 0),
+      pending_message_id TEXT,
+      pending_part_id TEXT,
+      pending_takeover INTEGER NOT NULL DEFAULT 0 CHECK (pending_takeover IN (0, 1))
     );
 
     CREATE TABLE IF NOT EXISTS toast_events (

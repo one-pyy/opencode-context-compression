@@ -145,7 +145,7 @@
         "cpmarkThreshold": {
           "$ref": "#/$defs/positiveInteger",
           "default": 190000,
-          "description": "发送无需回复的用户提醒：del + comp 严格超过此值 + fixed 时触发，回落到此值 + fixed - 30000 后重新激活。"
+          "description": "在 reminder 锚点按可见前缀判断 del + comp 是否严格超过此值 + protected；高位第 1、4、7…条 reminder 附加 projection-only synthetic user，不写宿主历史。"
         },
         "hardRepeatEveryTokens": {
           "$ref": "#/$defs/positiveInteger"

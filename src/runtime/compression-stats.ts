@@ -1,10 +1,14 @@
-import { rename, writeFile } from "node:fs/promises";
+import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import type { SqliteDatabase } from "../state/sqlite-runtime.js";
+import { openSessionSidecarRepository } from "../state/sidecar-store.js";
+import { GLOBAL_REVIEW_THRESHOLD, readGlobalReviewState } from "./global-review.js";
 
 import type { ProjectedMessageSet } from "../projection/types.js";
 import { estimateTextTokenCount } from "../token-estimation.js";
 import { renderProjectedVisibleText } from "../projection/visible-text.js";
 import {
   resolvePluginStateDirectory,
+  resolveSessionDatabasePath,
   resolveSessionStatsPath,
 } from "./sidecar-layout.js";
 
@@ -23,6 +27,8 @@ export interface CompressionStatsSnapshot {
   readonly compressibleTokenCount: number;
   /** reasoning：可压消息里的 reasoning token（单独一行显示，不并入 comp）。 */
   readonly reasoningTokenCount: number;
+  readonly globalReviewProgressPercent: number;
+  readonly globalReviewCount: number;
   readonly updatedAt: string;
 }
 
@@ -134,6 +140,8 @@ export async function computeCompressionStats(
     deletableTokenCount,
     compressibleTokenCount,
     reasoningTokenCount,
+    globalReviewProgressPercent: 0,
+    globalReviewCount: 0,
     updatedAt,
   };
 }
@@ -168,17 +176,31 @@ async function estimateReasoningTokens(
   return text.length === 0 ? 0 : estimate(text);
 }
 
-export async function writeCompressionStats(options: {
-  readonly pluginDirectory: string;
-  readonly stats: CompressionStatsSnapshot;
-}): Promise<void> {
-  const stateDirectory = resolvePluginStateDirectory(options.pluginDirectory);
-  const filePath = resolveSessionStatsPath(
-    stateDirectory,
-    options.stats.sessionID,
-  );
-  // 先写临时文件再 rename，避免 TUI 读到半写内容。
-  const tempPath = `${filePath}.tmp`;
-  await writeFile(tempPath, `${JSON.stringify(options.stats)}\n`, "utf8");
-  await rename(tempPath, filePath);
+/** Only the tiny snapshot is synchronous: idle can dispose the host at the next await. */
+export function refreshReviewStats(
+  database: SqliteDatabase, pluginDirectory: string, sessionID: string, snapshot?: CompressionStatsSnapshot,
+): void {
+  const filePath = resolveSessionStatsPath(resolvePluginStateDirectory(pluginDirectory), sessionID);
+  if (!snapshot && !existsSync(filePath)) return;
+  const stats: CompressionStatsSnapshot = snapshot ?? JSON.parse(readFileSync(filePath, "utf8"));
+  const review = readGlobalReviewState(database);
+  const tempPath = `${filePath}.${process.pid}.tmp`;
+  writeFileSync(tempPath, `${JSON.stringify({
+    ...stats, updatedAt: new Date().toISOString(),
+    globalReviewProgressPercent: Math.min(100, Math.floor(review.accumulatedTokens * 100 / GLOBAL_REVIEW_THRESHOLD)),
+    globalReviewCount: review.reviewCount,
+  })}\n`, "utf8");
+  renameSync(tempPath, filePath);
+}
+
+export async function publishCompressionStats(
+  pluginDirectory: string, sessionID: string, snapshot: CompressionStatsSnapshot,
+): Promise<void> {
+  const databasePath = resolveSessionDatabasePath(resolvePluginStateDirectory(pluginDirectory), sessionID);
+  const sidecar = await openSessionSidecarRepository({ databasePath });
+  try {
+    refreshReviewStats(sidecar.database, pluginDirectory, sessionID, snapshot);
+  } finally {
+    sidecar.close();
+  }
 }

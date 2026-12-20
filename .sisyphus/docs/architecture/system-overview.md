@@ -10,7 +10,7 @@
 
 ## 核心设计原则
 
-- **宿主历史是唯一真相源**：插件不写入、不修改、不删除 canonical host history
+- **宿主历史是唯一真相源**：压缩只改变投影，不改写或删除已有消息。[全局审视](../compaction/reminder-system.md#大批量替换后的全局审视)通过宿主接口追加自动提醒，让接续请求能看到它。
 - **SQLite 是侧车，不是第二套会话**：只保存派生结果与运行时状态
 - **投影是确定性的**：相同 canonical history + 相同 sidecar 状态 → 相同 prompt-visible 输出
 - **插件是唯一的压缩系统**：不应与其他 compaction / summarize 插件同时运行
@@ -19,7 +19,7 @@
 
 | 层 | 角色 | 当前状态 |
 |---|---|---|
-| Canonical History | 宿主只读真相源 | 已实现 |
+| Canonical History | 宿主管理会话原文和追加的审视提醒 | 已实现 |
 | Sidecar State | 派生状态、运行时状态、结果组 | 已实现 |
 | Policy | 分类、token accounting、命中条件 | 半实现 |
 | Projection | prompt-visible 视图构造 | 已实现 |

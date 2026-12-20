@@ -1,5 +1,6 @@
 import type { Hooks } from "@opencode-ai/plugin";
 import { measurePerformanceStage, withPerformanceTrace } from "../performance-diagnostics.js";
+import { existsSync } from "node:fs";
 
 import { createFileBackedSeamObservationJournal } from "../seams/file-journal.js";
 import {
@@ -47,9 +48,12 @@ import {
 } from "./runtime-artifacts.js";
 import type { ToastService } from "../services/toast-service.js";
 import { openSessionSidecarRepository } from "../state/sidecar-store.js";
-import { createResultGroupRepository } from "../state/result-group-repository.js";
+import {
+  deliverGlobalReview,
+  recordFinalReplacements,
+} from "./global-review.js";
 import { resolvePluginStateDirectory, resolveSessionDatabasePath } from "./sidecar-layout.js";
-import { computeCompressionStats, createCompressionStatsScheduler, writeCompressionStats } from "./compression-stats.js";
+import { computeCompressionStats, createCompressionStatsScheduler, publishCompressionStats, refreshReviewStats } from "./compression-stats.js";
 import { readPendingToastEvents, markToastEventsProcessed } from "../state/sidecar-store/toast-events.js";
 import { executeBackgroundCompactions } from "./background-compaction-executor.js";
 import type { LoadedRuntimeConfig } from "../config/runtime-config.js";
@@ -60,9 +64,9 @@ import {
   extractLastModelResponseTime,
 } from "./replacement-gate.js";
 import { readSessionFileLock } from "./file-lock.js";
-import { sendCpmarkReminder } from "./cpmark-reminder.js";
 
 export const ALLOWED_PLUGIN_EXTERNAL_HOOKS = Object.freeze([
+  "event",
   "experimental.chat.messages.transform",
   "experimental.text.complete",
   "chat.params",
@@ -123,20 +127,7 @@ export function createContextCompressionHooks(
     ),
     write: async (stats) => {
       if (options.pluginDirectory) {
-        await writeCompressionStats({ pluginDirectory: options.pluginDirectory, stats });
-      }
-    },
-    onPublished: async (stats) => {
-      if (options.pluginInput && options.runtimeConfig) {
-        await sendCpmarkReminder({
-          stats,
-          threshold: options.runtimeConfig.reminder.cpmarkThreshold,
-          databasePath: resolveSessionDatabasePath(
-            resolvePluginStateDirectory(options.runtimeConfig.repoRoot),
-            stats.sessionID,
-          ),
-          pluginInput: options.pluginInput,
-        });
+        await publishCompressionStats(options.pluginDirectory, stats.sessionID, stats);
       }
     },
     onError: (error, sessionID) => {
@@ -144,24 +135,13 @@ export function createContextCompressionHooks(
         sessionID,
         scope: "compression-stats",
         severity: "error",
-        message: "Failed to publish compression stats or send cpmark reminder.",
+        message: "Failed to publish compression stats.",
         payload: serializeError(error),
       }).catch(() => {});
     },
   });
   const toolExecutionGate =
     options.toolExecutionGate ?? createDefaultToolExecutionGate();
-  const messagesTransform = createMessagesTransformHook({
-    projector: messagesTransformProjector,
-    resolveReplacementGateOpen: ({ currentMessages }) => {
-      return computeReplacementGateOpen({
-        messagesTransformProjector,
-        currentMessages,
-        runtimeConfig: options.runtimeConfig,
-        idleThresholdMs: options.idleThresholdMs,
-      });
-    },
-  });
   const chatParams = createChatParamsSchedulerHook({
     scheduler: options.chatParamsScheduler,
   });
@@ -170,7 +150,38 @@ export function createContextCompressionHooks(
     gate: toolExecutionGate,
   });
 
+  const due = new Set<string>();
+  const deliveries = new Map<string, Promise<void>>();
+  function flushReview(sessionID: string): Promise<void> | undefined {
+    const { pluginDirectory, pluginInput } = options;
+    if (!pluginDirectory || !pluginInput) return;
+    const running = deliveries.get(sessionID);
+    if (running) return running;
+    const databasePath = resolveSessionDatabasePath(resolvePluginStateDirectory(pluginDirectory), sessionID);
+    if (!existsSync(databasePath)) return;
+    const delivery = (async () => {
+      const sidecar = await openSessionSidecarRepository({ databasePath });
+      try {
+        const sent = await deliverGlobalReview(sidecar.database, pluginInput, sessionID);
+        due.delete(sessionID);
+        if (sent) refreshReviewStats(sidecar.database, pluginDirectory, sessionID);
+      } finally {
+        sidecar.close();
+      }
+    })().catch(error => runtimeArtifacts.writeDiagnostic({
+      sessionID, scope: "global-review", severity: "error",
+      message: "Global review delivery or sidebar refresh failed.", payload: serializeError(error),
+    })).finally(() => deliveries.delete(sessionID));
+    deliveries.set(sessionID, delivery);
+    return delivery;
+  }
+
   return {
+    event: async ({ event }) => {
+      if (event.type === "session.idle" || (event.type === "session.status" && event.properties.status.type === "idle" && due.has(event.properties.sessionID))) {
+        await flushReview(event.properties.sessionID);
+      }
+    },
     tool: {
       compression_mark: createCompressionMarkTool({
         ...options.compressionMark,
@@ -196,6 +207,18 @@ export function createContextCompressionHooks(
         }),
         async () => {
 
+      // A concurrent session can replace the projector's last snapshot between awaits.
+      let finalProjection: ProjectedMessageSet | undefined;
+      const messagesTransform = createMessagesTransformHook({
+        projector: messagesTransformProjector,
+        onProjection: projection => { finalProjection = projection; },
+        resolveReplacementGateOpen: ({ currentMessages }) => computeReplacementGateOpen({
+          messagesTransformProjector,
+          currentMessages,
+          runtimeConfig: options.runtimeConfig,
+          idleThresholdMs: options.idleThresholdMs,
+        }),
+      });
       const gateOpen = computeReplacementGateOpen({
         messagesTransformProjector,
         currentMessages: output.messages,
@@ -225,7 +248,7 @@ export function createContextCompressionHooks(
 
         await measurePerformanceStage("transform.project", () => messagesTransform(input, output));
 
-        const projectionState = messagesTransformProjector?.getLastProjectionState?.();
+        const projectionState = finalProjection ?? messagesTransformProjector?.getLastProjectionState?.();
         if (projectionState && options.pluginInput && options.runtimeConfig) {
           if (hasEligibleMarksForCompression(projectionState)) {
             await executeBackgroundCompactions({
@@ -240,14 +263,6 @@ export function createContextCompressionHooks(
           }
         }
 
-        await markAppliedResultGroups({
-          sessionID,
-          projectionState: messagesTransformProjector?.getLastProjectionState?.(),
-          pluginDirectory: options.pluginDirectory,
-          runtimeConfig: options.runtimeConfig,
-          currentMessages: output.messages,
-          idleThresholdMs: options.idleThresholdMs,
-        });
       } else {
         try {
           await measurePerformanceStage("transform.project", () => messagesTransform(input, output));
@@ -261,17 +276,8 @@ export function createContextCompressionHooks(
           throw error;
         }
 
-        await markAppliedResultGroups({
-          sessionID,
-          projectionState: messagesTransformProjector?.getLastProjectionState?.(),
-          pluginDirectory: options.pluginDirectory,
-          runtimeConfig: options.runtimeConfig,
-          currentMessages: output.messages,
-          idleThresholdMs: options.idleThresholdMs,
-        });
-
         if (options.pluginInput && options.runtimeConfig) {
-          const projectionState = messagesTransformProjector?.getLastProjectionState?.();
+          const projectionState = finalProjection ?? messagesTransformProjector?.getLastProjectionState?.();
           if (projectionState) {
             executeBackgroundCompactions({
               pluginInput: options.pluginInput,
@@ -293,6 +299,18 @@ export function createContextCompressionHooks(
         }
       }
 
+      finalProjection ??= messagesTransformProjector?.getLastProjectionState?.();
+      if (finalProjection?.sessionId === sessionID && finalProjection.state.resultGroups.length && options.pluginDirectory && options.runtimeConfig) {
+        const databasePath = resolveSessionDatabasePath(resolvePluginStateDirectory(options.pluginDirectory), sessionID);
+        const sidecar = await openSessionSidecarRepository({ databasePath });
+        try {
+          const review = recordFinalReplacements(sidecar.database, finalProjection);
+          if (review.pendingMessageId && finalProjection.isSubagentSession === false) due.add(sessionID);
+        } finally {
+          sidecar.close();
+        }
+      }
+
       await runtimeArtifacts.writeMessagesTransformSnapshot({
         sessionID,
         phase: "out",
@@ -301,7 +319,7 @@ export function createContextCompressionHooks(
         },
       });
 
-      const statsProjection = messagesTransformProjector?.getLastProjectionState?.();
+      const statsProjection = finalProjection;
       if (statsProjection && options.pluginDirectory) {
         scheduleCompressionStats(statsProjection);
       }
@@ -386,6 +404,9 @@ export function createContextCompressionHooks(
     "tool.execute.before": async (input, output) => {
       const gateDecision = await toolExecutionGate.beforeExecution(input);
       await toolExecuteBefore(input, output);
+      // A tool turn continues without session.idle. Writing during transform would
+      // instead cause a second response even when this assistant is about to stop.
+      if (due.has(input.sessionID)) await flushReview(input.sessionID);
       if (journal !== undefined) {
         journal.record(observeToolExecuteBefore(input, output));
       }
@@ -498,76 +519,6 @@ function computeReplacementGateOpen(options: {
   });
 
   return gateResult.shouldReplace;
-}
-
-async function markAppliedResultGroups(options: {
-  readonly sessionID: string;
-  readonly projectionState?: import("../projection/types.js").ProjectedMessageSet;
-  readonly pluginDirectory?: string;
-  readonly runtimeConfig?: LoadedRuntimeConfig;
-  readonly currentMessages: readonly MessagesTransformEnvelope[];
-  readonly idleThresholdMs?: number;
-}): Promise<void> {
-  if (!options.projectionState || !options.pluginDirectory || !options.runtimeConfig) {
-    return;
-  }
-
-  const lastState = options.projectionState;
-  const resultGroupsByMarkId = new Map(
-    lastState.state.resultGroups.map((group) => [group.markId, group]),
-  );
-  const tokenCountBySequence = new Map(
-    lastState.state.messagePolicies.map((policy) => [policy.sequence, policy.tokenCount]),
-  );
-
-  let uncompressedMarkedTokenCount = 0;
-  function countUncompressed(nodes: readonly import("../projection/types.js").MarkTreeNode[]): number {
-    let total = 0;
-    for (const node of nodes) {
-      const resultGroup = resultGroupsByMarkId.get(node.markId);
-      if (resultGroup && resultGroup.applied) {
-        continue;
-      }
-      for (let seq = node.startSequence; seq <= node.endSequence; seq += 1) {
-        total += tokenCountBySequence.get(seq) ?? 0;
-      }
-      total += countUncompressed(node.children);
-    }
-    return total;
-  }
-  uncompressedMarkedTokenCount = countUncompressed(lastState.state.markTree.marks);
-
-  const lastModelResponseTime = extractLastModelResponseTime(
-    options.currentMessages as readonly { readonly parts?: readonly { readonly type?: string; readonly time?: { readonly start?: number; readonly end?: number } | null }[] }[],
-  );
-  const idleThresholdMs = options.idleThresholdMs ?? 270 * 1000;
-
-  const gateResult = evaluateReplacementGate({
-    uncompressedMarkedTokenCount,
-    markedTokenAutoCompactionThreshold: options.runtimeConfig.markedTokenAutoCompactionThreshold,
-    lastModelResponseTime,
-    idleThresholdMs,
-    now: Date.now(),
-  });
-
-  if (!gateResult.shouldReplace) {
-    return;
-  }
-
-  const stateDirectory = resolvePluginStateDirectory(options.pluginDirectory);
-  const databasePath = resolveSessionDatabasePath(stateDirectory, options.sessionID);
-  const sidecar = await openSessionSidecarRepository({ databasePath });
-
-  try {
-    const resultGroupRepo = createResultGroupRepository(sidecar);
-    for (const group of lastState.state.resultGroups) {
-      if (!group.applied) {
-        await resultGroupRepo.markApplied(group.markId);
-      }
-    }
-  } finally {
-    sidecar.close();
-  }
 }
 
 async function conditionalSendEntryGate(options: {

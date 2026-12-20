@@ -53,7 +53,7 @@ SQLite 不应承担：
 ## 当前最小表设计
 
 ### `schema_meta`
-- schema 版本与数据库自描述元数据；当前 `schema_version=2`
+- schema 版本与数据库自描述元数据；当前 `schema_version=3`。升级时增量创建审视状态表，移除仅保存旧待答锚点的 `pending_global_review`，保留已有结果和编号。
 - v2 增加 `compaction_failures`，bootstrap 采用增量建表，不重置既有 result data
 
 ### `visible_sequence_allocations`
@@ -64,6 +64,9 @@ SQLite 不应承担：
 
 ### `result_fragments`
 - 同一结果组被原始 gap 打散后的有序 replacement 片段
+
+### `global_review_state`
+- 每个主会话保存本周期累计词元、已成功写入次数，以及至多一条待写提醒的消息标识、正文片段标识和接任标志。累计和首次应用标记同事务更新；宿主确认后按待写标识结算一次。见[全局审视](../compaction/reminder-system.md#大批量替换后的全局审视)。
 
 ### `toast_events`
 - database-backed toast / notice 事件

@@ -67,6 +67,11 @@ export interface ToolResultOverride {
   readonly output: string;
 }
 
+export interface CpmarkUserReminderArtifact {
+  readonly visibleId: string;
+  readonly contentText: string;
+}
+
 export interface ReminderArtifact {
   readonly kind: ReminderKind;
   readonly anchorCanonicalId: string;
@@ -78,6 +83,7 @@ export interface ReminderArtifact {
     readonly mode: "compact" | "delete";
     readonly to: string;
   };
+  readonly cpmarkUserReminder?: CpmarkUserReminderArtifact;
 }
 
 export interface ProjectionState {
@@ -113,6 +119,7 @@ export interface ProjectedPromptMessage {
 
 export interface ProjectedMessageSet {
   readonly sessionId: string;
+  readonly isSubagentSession?: boolean;
   readonly deletableTokenCount?: number;
   readonly messages: readonly ProjectedPromptMessage[];
   readonly toolResultOverrides: readonly ToolResultOverride[];

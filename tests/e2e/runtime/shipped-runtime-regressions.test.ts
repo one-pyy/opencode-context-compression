@@ -82,6 +82,97 @@ test(
 );
 
 test(
+  "projection materialization strips unsigned reasoning prefixes and preserves provider metadata",
+  () => {
+    const encryptedMetadata = {
+      openai: {
+        itemId: "reasoning-item-1",
+        reasoningEncryptedContent: "encrypted-payload",
+      },
+    };
+    const anthropicMetadata = {
+      anthropic: { signature: "anthropic-signature" },
+    };
+    const googleMetadata = {
+      google: { thoughtSignature: "google-signature" },
+    };
+
+    const envelopes = projectProjectionToEnvelopes({
+      sessionId: "ses-runtime-reasoning-prefix",
+      messages: [
+        {
+          source: "canonical",
+          role: "assistant",
+          canonicalId: "msg-assistant-reasoning-prefix",
+          contentText: "Answer.",
+          parts: [
+            {
+              type: "reasoning",
+              text: "[compressible_000123_AbCDe123] Plain reasoning.",
+            },
+            {
+              type: "reasoning",
+              text: "[referable_000456_xy] Encrypted summary.",
+              metadata: encryptedMetadata,
+            },
+            {
+              type: "reasoning",
+              text: "[protected_000789_z9] Signed reasoning.",
+              metadata: anthropicMetadata,
+            },
+            {
+              type: "reasoning",
+              text: "[compressible_000123_AbCDe123] Google signed reasoning.",
+              metadata: googleMetadata,
+            },
+            {
+              type: "reasoning",
+              text: "Keep [compressible_000123_AbCDe123] inside.",
+            },
+            {
+              type: "text",
+              text: "Answer.",
+            },
+          ],
+        },
+      ],
+      toolResultOverrides: [],
+      reminders: [],
+      conflicts: [],
+      state: {
+        sessionId: "ses-runtime-reasoning-prefix",
+        history: {
+          sessionId: "ses-runtime-reasoning-prefix",
+          messages: [],
+          marks: [],
+          compressionMarkToolCalls: [],
+        },
+        markTree: { marks: [], conflicts: [] },
+        conflicts: [],
+        messagePolicies: [],
+        visibleIdAllocations: [],
+        resultGroups: [],
+        failedToolMessageIds: new Map(),
+      },
+    });
+
+    const reasoningParts = envelopes[0]?.parts.filter(
+      (part): part is Extract<Part, { type: "reasoning" }> => part.type === "reasoning",
+    ) ?? [];
+    assert.deepEqual(reasoningParts.map((part) => part.text), [
+      "Plain reasoning.",
+      "Encrypted summary.",
+      "[protected_000789_z9] Signed reasoning.",
+      "[compressible_000123_AbCDe123] Google signed reasoning.",
+      "Keep [compressible_000123_AbCDe123] inside.",
+    ]);
+    assert.deepEqual(reasoningParts[1]?.metadata, encryptedMetadata);
+    assert.deepEqual(reasoningParts[2]?.metadata, anthropicMetadata);
+    assert.deepEqual(reasoningParts[3]?.metadata, googleMetadata);
+  },
+);
+
+test(
   "projection materialization applies compression_mark tool result overrides to structured output",
   () => {
     const failureOutput = JSON.stringify({
@@ -571,9 +662,10 @@ function createPluginInput(
   return {
     client: {
       session: {
+        get: async () => ({ data: { parentID: undefined } }),
         messages: options.readSessionMessages,
       },
-    } as PluginInput["client"],
+    } as unknown as PluginInput["client"],
     project: {} as PluginInput["project"],
     directory: repoRoot,
     worktree: repoRoot,

@@ -154,6 +154,19 @@ node --import tsx scripts/repair-result-group-sequences.ts \
 
 批量修复使用 `scripts/batch-repair-result-sequences-from-opencode.ts`。默认 dry-run；`--apply` 时只写 `legacy-seq-repairable` 项，并先把将写的 `state/{sessionID}.db` 复制到 `--backup-dir`。脚本按 `compression_mark.from/to`、`visible_sequence_allocations` 与 OpenCode message/part history 复核真实 mark 范围；`current-correct` 不写，`unsafe` 与 `missing-message-source` 只进入 `.sisyphus/tmp/work/seq-repair-batch-*.md` 报告。
 
+## 重置某个会话的压缩结果
+
+使用 `resetcpmark <session-id>` 清除该会话的派生压缩状态，让下一次 `messages.transform` 从宿主历史重新回放仍然有效的 `compression_mark`。该命令不删除宿主历史中的 mark，不删除 `visible_sequence_allocations`，也不删除压缩记录日志。
+
+命令会删除该会话 sidecar 中的 `result_groups`、`result_fragments`、`compaction_failures`，并清除 `global_review_state`（周期累计、次数和待写提醒）及 toast 事件。已写入宿主的提醒不删除；重放后实际替换的原文从零重新累计，侧栏在下一次投影刷新。下一条消息会重新计算覆盖树和调度条件；它不保证立即调用模型，仍受当前 mark 合法性、自动压缩阈值和 idle 门槛约束。
+
+如果检测到该会话仍有 running lock，命令拒绝执行。默认锁目录按当前工作目录的 `locks/` 解析；从其他目录操作时，传入实际锁目录 `--lock-directory <lock-dir>`。数据库不存在也会直接失败，避免误创建空 session 数据库。
+
+```bash
+node --import tsx scripts/resetcpmark.ts <session-id>
+node --import tsx scripts/resetcpmark.ts <session-id> --lock-directory <lock-dir>
+```
+
 ## Lock 文件在哪里
 
 lock 文件在目标项目的 lock 目录下，文件名通常带 session id，例如：

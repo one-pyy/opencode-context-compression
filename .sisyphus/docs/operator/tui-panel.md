@@ -9,7 +9,7 @@
 `src/tui.tsx` 是压缩插件的 TUI 入口。它与服务端入口 `src/index.ts` 同属一个包，是两个入口（一个模块不能同时导出 `server` 和 `tui`）。它在右侧栏 `sidebar_content` 注册两个独立区块：
 
 - `cache` / `tools`：最近 N 轮 prompt cache 命中率、每轮工具调用数柱状图，注册 `order: 60`，紧随 visual-cache（`order: 55`）之后。
-- `Compression`：三档 token，注册 `order: 110`，排在内置 `context` 面板（`order: 100`）之后。
+- `Compression`：四档词元和全局审视进度，注册 `order: 110`，排在内置 `context` 面板（`order: 100`）之后。
 
 四档 token（灰字）按「当前请求内容还能对它做什么」划分：
 
@@ -24,7 +24,7 @@
 
 ## 数据通道
 
-服务端在 `experimental.chat.messages.transform` 末尾，把当前 projection 汇总成三档 token，原子写入：
+服务端在 `experimental.chat.messages.transform` 末尾汇总当前投影和审视进度，原子写入：
 
 ```text
 <plugin-root>/state/<session-id>.stats.json
@@ -36,6 +36,8 @@
 - `deletableTokenCount` = `compact` 类 result-group（`visibleKind=referable`）摘要 token
 - `compressibleTokenCount` = 仍留在投影里的可压 canonical 消息 token（`policy.tokenCount`，含工具输入/输出）
 - `reasoningTokenCount` = 上述可压消息里的 reasoning token（单独一行显示，不并入 comp）
+
+`review 75% / 3次` 表示本周期已积累阈值的 75%，已成功写入 3 条提醒。`globalReviewProgressPercent` 向下取整，待写时最多显示 100%；`globalReviewCount` 统计写入次数，不是模型回答次数。成功写入后刷新为 0% 和新的次数。计算依据见[全局审视](../compaction/reminder-system.md#大批量替换后的全局审视)。
 
 token 估算：可压 canonical 用 `policy.tokenCount`（插件自己的口径，含工具输入/输出，**不含 reasoning**）；reasoning 用 `estimateReasoningTokens` 单独估算；保护类与摘要文本用 `estimateTextTokensWithService`（服务不可用时退回字符近似 `ceil(len/4)`）。该函数为 async，估算器可注入（测试用字符近似，避免依赖服务）。
 

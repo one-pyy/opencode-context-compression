@@ -6,6 +6,7 @@ import type { ProjectedMessageSet } from "../projection/types.js";
 import { createCompressionMarkTokenCounter, type CompressionMarkTokenCounter } from "../projection/compression-mark-tokens.js";
 import type { CompressionMarkInputV1 } from "../tools/compression-mark.js";
 import type { CompleteResultGroup } from "../state/result-group-repository.js";
+import { stripLeadingVisibleMessageId } from "./text-complete.js";
 import {
   buildReplayToolMessageId,
   isReplayablePluginToolName,
@@ -20,6 +21,7 @@ export type MessagesTransformOutput = Parameters<MessagesTransformHook>[1];
 export type MessagesTransformEnvelope = MessagesTransformOutput["messages"][number];
 
 export interface MessagesTransformProjectionInput {
+  readonly onProjection?: (projection: ProjectedMessageSet) => void;
   readonly input: MessagesTransformInput;
   readonly currentMessages: readonly MessagesTransformEnvelope[];
   readonly replacementGateOpen: boolean;
@@ -155,6 +157,7 @@ export function createProjectionBackedMessagesTransformProjector(options: {
   return {
     async project(input) {
       const projection = await options.buildProjection(input);
+      input.onProjection?.(projection);
       lastProjectionDebugState = summarizeProjectionDebugState(projection);
       lastProjectionState = projection;
       markTokenCounters.set(projection.sessionId, createCompressionMarkTokenCounter(projection));
@@ -174,6 +177,7 @@ export function createProjectionBackedMessagesTransformProjector(options: {
 
 export function createMessagesTransformHook(options: {
   readonly projector?: MessagesTransformProjector;
+  readonly onProjection?: MessagesTransformProjectionInput["onProjection"];
   readonly resolveReplacementGateOpen?: (input: {
     readonly hookInput: MessagesTransformInput;
     readonly currentMessages: readonly MessagesTransformEnvelope[];
@@ -188,6 +192,7 @@ export function createMessagesTransformHook(options: {
       : true;
 
     const nextMessages = await projector.project({
+      onProjection: options.onProjection,
       input,
       currentMessages: output.messages,
       replacementGateOpen,
@@ -217,6 +222,21 @@ export function resolveMessagesTransformSessionId(input: {
   throw new Error(
     "messages.transform requires a sessionID so projection can replay canonical history.",
   );
+}
+
+function hasReasoningSignatureMetadata(value: unknown): boolean {
+  if (Array.isArray(value)) {
+    return value.some(hasReasoningSignatureMetadata);
+  }
+  if (value === null || typeof value !== "object") {
+    return false;
+  }
+  return Object.entries(value).some(([key, nested]) => {
+    const normalized = key.toLowerCase();
+    return normalized === "signature" ||
+      normalized === "thoughtsignature" ||
+      hasReasoningSignatureMetadata(nested);
+  });
 }
 
 export function projectProjectionToEnvelopes(
@@ -280,12 +300,17 @@ export function projectProjectionToEnvelopes(
                   : (part.text as string),
             } as any);
           } else if (part.type === "reasoning") {
+            const reasoningText = part.text as string;
             parts.push({
               ...part,
               id: `${messageId}:reasoning:${parts.length}`,
               sessionID: projection.sessionId,
               messageID: messageId,
               type: "reasoning",
+              // Keep provider-signed thinking untouched while removing replay-only IDs from plain reasoning.
+              text: hasReasoningSignatureMetadata(part.metadata)
+                ? reasoningText
+                : stripLeadingVisibleMessageId(reasoningText),
             } as any);
           } else if (part.type === "tool") {
             let nextPart: CanonicalHostMessagePart = part;

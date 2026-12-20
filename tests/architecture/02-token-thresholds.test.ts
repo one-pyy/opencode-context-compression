@@ -189,6 +189,7 @@ for (const allowDelete of [false, true]) {
     assert.deepEqual(after[0], initial[0]);
     assert.ok(after[0].contentText.includes("当前可压缩原文共 150002 词元，建议本轮标记覆盖超过 100001 词元"));
     assert.ok(after[1].contentText.includes("当前可压缩原文共 170002 词元，建议本轮标记覆盖超过 113334 词元"));
+    assert.ok(after[0].contentText.includes("必须保留仍需要的项目规则、指引、任务文件，优先保留仍需使用的上下文。"));
     assert.doesNotMatch(after[0].contentText, /2\/3/u);
   });
 }

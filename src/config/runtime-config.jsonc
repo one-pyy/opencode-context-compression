@@ -29,7 +29,7 @@
     "hsoft": 40000,
     "hhard": 150000,
     "hdelete": 60000,
-    // del + comp > cpmarkThreshold + fixed 时发送用户提醒；回落 30000 后重新激活。
+    // 在 reminder 锚点按 del + comp > cpmarkThreshold + protected 判定高位；第 1、4、7... 条高位 reminder 附加投影 user。
     "cpmarkThreshold": 190000,
     "softRepeatEveryTokens": 30000,
     "hardRepeatEveryTokens": 10000,

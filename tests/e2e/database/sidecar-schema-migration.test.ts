@@ -58,6 +58,11 @@ test("sidecar bootstrap drops legacy pending queue without clearing committed re
         );
         INSERT INTO pending_compactions (mark_id, created_at, processed)
         VALUES ('mark-schema-1', '2026-07-05T00:00:06.000Z', 1);
+        CREATE TABLE pending_global_review (
+          singleton INTEGER PRIMARY KEY,
+          anchor_id TEXT NOT NULL
+        );
+        INSERT INTO pending_global_review (singleton, anchor_id) VALUES (1, 'legacy-anchor');
       `);
     } finally {
       database.close();
@@ -72,6 +77,11 @@ test("sidecar bootstrap drops legacy pending queue without clearing committed re
       const legacyTable = migrated
         .prepare<{ readonly name: string }>(
           `SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'pending_compactions'`,
+        )
+        .get();
+      const legacyReviewTable = migrated
+        .prepare<{ readonly name: string }>(
+          `SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'pending_global_review'`,
         )
         .get();
       const groupCount = migrated
@@ -107,6 +117,7 @@ test("sidecar bootstrap drops legacy pending queue without clearing committed re
         .get();
 
       assert.equal(legacyTable, undefined);
+      assert.equal(legacyReviewTable, undefined);
       assert.equal(groupCount?.count, 1);
       assert.equal(fragmentCount?.count, 1);
       assert.equal(failureTable?.name, "compaction_failures");
@@ -116,7 +127,7 @@ test("sidecar bootstrap drops legacy pending queue without clearing committed re
         migratedFailure?.last_failed_at,
         "2026-07-05T00:00:04.000Z",
       );
-      assert.equal(schemaVersion?.value, "2");
+      assert.equal(schemaVersion?.value, "3");
     } finally {
       migrated.close();
     }

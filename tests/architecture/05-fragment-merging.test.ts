@@ -151,7 +151,7 @@ test("ResultGroup Builder - Rejects Long English Text In Opaque-Only Window", ()
   );
 });
 
-const retainedScratchpad = "<scratchpad>\n<ephemeral>\n### 排查结论\n连接失败来自端口配置错误，修正端口后已恢复；重启没有改变结果。只验证了本地连接，远端网络尚未验证。\n</ephemeral>\n<durable>\n### 契约\n统计范围保持单个会话。\n</durable>\n</scratchpad>";
+const retainedScratchpad = "<work_record>\n<ephemeral>\n### 排查结论\n连接失败来自端口配置错误，修正端口后已恢复；重启没有改变结果。只验证了本地连接，远端网络尚未验证。\n</ephemeral>\n<durable>\n### 契约\n统计范围保持单个会话。\n</durable>\n</work_record>";
 
 test("ResultGroup Builder - Persists One Trailing Scratchpad Without Moving Protected Fragments", () => {
   for (const trailingOpaque of [false, true]) {

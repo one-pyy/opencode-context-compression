@@ -14,7 +14,8 @@
     "probe:seams": "npm run build && node --enable-source-maps scripts/run-seam-probe.mjs",
     "trim-json": "node --import tsx scripts/trim-json.ts",
     "measure-tokens": "node --import tsx scripts/measure-tokens.ts",
-    "diff-projection": "node --import tsx scripts/diff-projection-json.ts"
+    "diff-projection": "node --import tsx scripts/diff-projection-json.ts",
+    "resetcpmark": "node --import tsx scripts/resetcpmark.ts"
   },
   "dependencies": {
     "@opencode-ai/plugin": "1.3.13",
