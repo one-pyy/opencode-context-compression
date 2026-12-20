@@ -152,7 +152,7 @@ export function createContextCompressionHooks(
 
   const due = new Set<string>();
   const deliveries = new Map<string, Promise<void>>();
-  function flushReview(sessionID: string): Promise<void> | undefined {
+  function flushReview(sessionID: string, trigger: "session.idle" | "session.status" | "tool.execute.before"): Promise<void> | undefined {
     const { pluginDirectory, pluginInput } = options;
     if (!pluginDirectory || !pluginInput) return;
     const running = deliveries.get(sessionID);
@@ -162,9 +162,18 @@ export function createContextCompressionHooks(
     const delivery = (async () => {
       const sidecar = await openSessionSidecarRepository({ databasePath });
       try {
-        const sent = await deliverGlobalReview(sidecar.database, pluginInput, sessionID);
+        const receipt = await deliverGlobalReview(sidecar.database, pluginInput, sessionID);
         due.delete(sessionID);
-        if (sent) refreshReviewStats(sidecar.database, pluginDirectory, sessionID);
+        if (!receipt) return;
+        try {
+          refreshReviewStats(sidecar.database, pluginDirectory, sessionID);
+        } finally {
+          // A sidebar error does not undo the confirmed delivery.
+          await runtimeArtifacts.writeDiagnostic({
+            sessionID, scope: "global-review", severity: "info",
+            message: "Global review delivery confirmed.", payload: { trigger, ...receipt },
+          });
+        }
       } finally {
         sidecar.close();
       }
@@ -179,7 +188,7 @@ export function createContextCompressionHooks(
   return {
     event: async ({ event }) => {
       if (event.type === "session.idle" || (event.type === "session.status" && event.properties.status.type === "idle" && due.has(event.properties.sessionID))) {
-        await flushReview(event.properties.sessionID);
+        await flushReview(event.properties.sessionID, event.type);
       }
     },
     tool: {
@@ -406,7 +415,7 @@ export function createContextCompressionHooks(
       await toolExecuteBefore(input, output);
       // A tool turn continues without session.idle. Writing during transform would
       // instead cause a second response even when this assistant is about to stop.
-      if (due.has(input.sessionID)) await flushReview(input.sessionID);
+      if (due.has(input.sessionID)) await flushReview(input.sessionID, "tool.execute.before");
       if (journal !== undefined) {
         journal.record(observeToolExecuteBefore(input, output));
       }

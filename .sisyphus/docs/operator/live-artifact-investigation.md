@@ -48,6 +48,7 @@ opencode-context-compression/logs/runtime-events.jsonl
 常见有用 scope：
 
 - `background-compaction`：后台压缩任务执行、成功、失败。
+- `global-review`：审视次数成功递增后记一条 `info`。`payload.confirmedBy` 为 `prompt-response` 表示宿主接口回执匹配，为 `history` 表示从宿主历史找回。用 `messageId` 和 `partId` 对照消息及正文分段；`trigger` 是完成确认的钩子，`takeover` 表示是否为接任提醒。确认记录不证明模型已读或已作答。
 - `direct-llm`：压缩模型请求、provider 解析、fallback 失败。
 - `experimental.chat.messages.transform`：projection、eligible mark 评估与后台压缩直启。
 - `seam` / hook 相关 scope：用于确认 hook 输入输出是否进入插件。

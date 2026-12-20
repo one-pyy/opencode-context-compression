@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
-import test from "node:test";
-import { readFile } from "node:fs/promises";
+import test, { type TestContext } from "node:test";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createFileBackedRuntimeArtifactRecorder, type RuntimeDiagnosticRecord } from "../../../src/runtime/runtime-artifacts.js";
 import { publishCompressionStats } from "../../../src/runtime/compression-stats.js";
 import { resolveSessionStatsPath } from "../../../src/runtime/sidecar-layout.js";
 import type { PluginInput } from "@opencode-ai/plugin";
@@ -23,6 +26,22 @@ import { createResultGroupRepository } from "../../../src/state/result-group-rep
 import type { ProjectedMessageSet } from "../../../src/projection/types.js";
 import type { CompleteResultGroup } from "../../../src/state/result-group-repository.js";
 import { createHermeticE2EFixture } from "../harness/fixture.js";
+
+async function reviewFixture(t: TestContext, caseName: string) {
+  const pluginDirectory = await mkdtemp(join(tmpdir(), "global-review-"));
+  t.after(() => rm(pluginDirectory, { recursive: true, force: true }));
+  const { sessionID } = await createHermeticE2EFixture(t, { suite: "interfaces", caseName, repoRoot: pluginDirectory });
+  const runtimeLogPath = join(pluginDirectory, "logs/runtime-events.jsonl");
+  return {
+    pluginDirectory, sessionID,
+    runtimeArtifacts: createFileBackedRuntimeArtifactRecorder({ pluginDirectory, runtimeLogPath, loggingLevel: "info" }),
+    async confirmations() {
+      const lines = (await readFile(runtimeLogPath, "utf8")).trim().split("\n");
+      return lines.map((line): RuntimeDiagnosticRecord => JSON.parse(line))
+        .filter(entry => entry.scope === "global-review" && entry.severity === "info");
+    },
+  };
+}
 
 test("global review accumulates only newly applied original tokens and triggers at 200k", async (t) => {
   const { repoRoot: pluginDirectory, sessionID } = await createHermeticE2EFixture(t, {
@@ -133,10 +152,8 @@ test("global review accumulates only newly applied original tokens and triggers 
 });
 
 test("idle persists the pending user message; failed writes retain state and successful third write resets it", async (t) => {
-  const { repoRoot: pluginDirectory, sessionID } = await createHermeticE2EFixture(t, {
-    suite: "interfaces",
-    caseName: `global-review-idle-${process.pid}-${Date.now()}`,
-  });
+  const log = await reviewFixture(t, "global-review-idle");
+  const { pluginDirectory, sessionID } = log;
   const databasePath = resolveSessionDatabasePath(resolvePluginStateDirectory(pluginDirectory), sessionID);
   const sidecar = await openSessionSidecarRepository({ databasePath });
   try {
@@ -165,10 +182,11 @@ test("idle persists the pending user message; failed writes retain state and suc
       },
     },
   } as unknown as PluginInput;
-  const hooks = createContextCompressionHooks({ pluginDirectory, pluginInput });
+  const hooks = createContextCompressionHooks({ pluginDirectory, pluginInput, runtimeArtifacts: log.runtimeArtifacts });
   const event = { event: { type: "session.idle", properties: { sessionID } } } as const;
 
   await hooks.event!(event);
+  assert.deepEqual(await log.confirmations(), []);
   let stateSidecar = await openSessionSidecarRepository({ databasePath });
   try {
     const state = readGlobalReviewState(stateSidecar.database);
@@ -181,6 +199,14 @@ test("idle persists the pending user message; failed writes retain state and suc
 
   fail = false;
   await Promise.all([hooks.event!(event), hooks.event!(event)]);
+  await hooks.event!(event);
+  const confirmations = await log.confirmations();
+  assert.equal(confirmations.length, 1);
+  assert.equal(confirmations[0].sessionID, sessionID);
+  assert.deepEqual(confirmations[0].payload, {
+    trigger: "session.idle", confirmedBy: "prompt-response", takeover: true,
+    messageId: "msg-review-3", partId: "prt-review-3",
+  });
   assert.equal(calls.length, 2);
   assert.deepEqual(calls[1], {
     path: { id: sessionID },
@@ -250,9 +276,8 @@ test("subagent replacements are marked applied but do not advance the main-sessi
 });
 
 test("real mark replay delivers once across parallel tools and recovers a lost receipt after restart", async t => {
-  const { repoRoot: pluginDirectory, sessionID } = await createHermeticE2EFixture(t, {
-    suite: "interfaces", caseName: `global-review-replay-${process.pid}-${Date.now()}`,
-  });
+  const log = await reviewFixture(t, "global-review-replay");
+  const { pluginDirectory, sessionID } = log;
   const runtimeConfig = { ...await loadRuntimeConfig({}), markedTokenAutoCompactionThreshold: 1 };
   const history: MessagesTransformEnvelope[] = [];
   function add(role: "user" | "assistant", text: string) {
@@ -290,7 +315,7 @@ test("real mark replay delivers once across parallel tools and recovers a lost r
       throw new Error("response lost after insert");
     },
   }}} as unknown as PluginInput;
-  const makeHooks = () => createContextCompressionHooks({pluginDirectory, runtimeConfig, pluginInput, messagesTransformProjector: projector});
+  const makeHooks = () => createContextCompressionHooks({pluginDirectory, runtimeConfig, pluginInput, messagesTransformProjector: projector, runtimeArtifacts: log.runtimeArtifacts});
   const hooks = makeHooks();
   // The initial projection had no marks; the first replay sees the new group but the gate is still closed.
   await hooks["experimental.chat.messages.transform"]!({sessionID}, {messages: [...history]});
@@ -305,7 +330,12 @@ test("real mark replay delivers once across parallel tools and recovers a lost r
   await Promise.all(["a", "b"].map(callID => hooks["tool.execute.before"]!({sessionID, tool: "read", callID}, {args:{}})));
   assert.equal(writes, 1);
   assert.equal(readGlobalReviewState(sidecar.database).reviewCount, 0);
+  assert.deepEqual(await log.confirmations(), []);
   await makeHooks().event!({event:{type:"session.idle",properties:{sessionID}}});
+  assert.deepEqual((await log.confirmations()).map(entry => entry.payload), [{
+    trigger: "session.idle", confirmedBy: "history", takeover: false,
+    messageId: history.at(-1)!.info.id, partId: history.at(-1)!.parts[0].id,
+  }]);
   assert.equal(writes, 1);
   assert.equal(readGlobalReviewState(sidecar.database).reviewCount, 1);
   assert.equal(readGlobalReviewState(sidecar.database).accumulatedTokens, 0);

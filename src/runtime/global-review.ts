@@ -232,17 +232,26 @@ function isUnappliedInDatabase(database: SqliteDatabase, markId: string): boolea
   return row?.applied === 0;
 }
 
-/** The host persists noReply as a real user turn. Keep the active agent and model. */
-export async function deliverGlobalReview(database: SqliteDatabase, plugin: PluginInput, sessionID: string): Promise<boolean> {
+/** Return a receipt only for the caller that committed the review counter. */
+export async function deliverGlobalReview(database: SqliteDatabase, plugin: PluginInput, sessionID: string) {
   const pending = readPendingGlobalReviewMessage(database);
-  if (!pending) return false;
+  if (!pending) return;
+  const confirm = (confirmedBy: "history" | "prompt-response") => {
+    if (!markGlobalReviewMessageWritten(database, pending.messageId)) return;
+    return {
+      messageId: pending.messageId,
+      partId: pending.partId,
+      takeover: pending.takeover,
+      confirmedBy,
+    };
+  };
   const path = { id: sessionID };
   const query = { directory: plugin.directory };
   const { data: history } = await plugin.client.session.messages({ path, query, throwOnError: true });
   const existing = history.find(m => m.info.id === pending.messageId);
   // A lost acknowledgement must not reinsert an already persisted turn.
   if (existing?.info.role === "user" && existing.parts.some(p => p.id === pending.partId && p.type === "text" && p.text === pending.text)) {
-    return markGlobalReviewMessageWritten(database, pending.messageId);
+    return confirm("history");
   }
   if (existing && (existing.info.role !== "user" || existing.parts.length)) {
     throw new Error("Global review message identity conflict");
@@ -266,5 +275,5 @@ export async function deliverGlobalReview(database: SqliteDatabase, plugin: Plug
       !data.parts.some(p => p.id === pending.partId && p.type === "text" && p.text === pending.text)) {
     throw new Error("Host did not confirm the global review message and text part");
   }
-  return markGlobalReviewMessageWritten(database, pending.messageId);
+  return confirm("prompt-response");
 }
