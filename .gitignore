@@ -12,3 +12,4 @@ node_modules/
 .sisyphus/next-plan/
 /live-runtime-proof/
 .bak/
+**/.omo/run-continuation

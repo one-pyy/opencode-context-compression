@@ -6,18 +6,18 @@
 
 ## 架构模型
 
-soft/hard reminder 是 projection 阶段生成的模型可见 artifact，不写入宿主长期历史。另有 [cpmark 用户提醒](#cpmark-用户提醒)，通过宿主接口写入用户消息。
+soft/hard reminder 与满足条件的 [cpmark 用户提醒](#cpmark-用户提醒)都是 projection 阶段生成的模型可见 artifact，不写入宿主长期历史。
 
-- 从 canonical history 持续计算得出
-- 相同 history 导出相同 reminder 位置
+- 从 canonical history 和已提交 replacement 持续计算得出
+- 相同投影状态导出相同 reminder 位置
 - 不是 durable synthetic message
-- 作为一个独立 projection artifact 插入在触发 milestone 的消息之后
+- 作为独立 projection artifact 插入在触发 milestone 的消息之后
 
 历史实现曾采用 `chat.params` 决策并在 `messages.transform` 尾部追加 staged reminder 的方式修复“模型不可见”问题。当前契约进一步收敛为 deterministic projection：decision / cadence 仍可由调度层计算，但最终以 canonical history 派生的 projection artifact 出现在模型可见世界中。
 
 ## 模型可见承载形态（已实现）
 
-reminder materialize 为明确的 no-op 工具调用 / 工具结果对：
+基础 reminder materialize 为明确的 no-op 工具调用 / 工具结果对：
 
 ```text
 assistant: tool_call opencode_context_compression_notice({})
@@ -28,19 +28,22 @@ tool: tool_result <reminder prompt text>
 
 ### 承载不变式
 
-- 每个 reminder 必须 materialize 为完整的 tool-call / tool-result 对，不能产生悬空 tool call。
+- 每个基础 reminder 必须 materialize 为完整的 tool-call / tool-result 对，不能产生悬空 tool call。
 - no-op 工具名必须稳定，例如 `opencode_context_compression_notice`。
 - no-op 工具没有语义输入；如果 provider 协议强制工具调用带参数，只能使用空对象 `{}`。
 - prompt 正文放在 tool result 中，模型必须关注 tool result 内容。
 - 紧随 reminder 的 inspect 也以完整工具调用/结果对承载，输入明确包含 `mode` 与 `to`，正文对应相同模式和跨度。
+- 满足 cpmark 间歇条件时，synthetic user 位于对应 no-op 和 inspect 的完整工具结果之后，不能插在任一 tool call 与 result 之间。
 - no-op 工具不得进入 compaction mark tree，不得写入宿主 canonical history，不得改变 sidecar 真相源。
 - 投影层仍必须保留原始 canonical `reasoning` part；no-op reminder 不能替代 provider 要求原样传回的 reasoning / signature / encrypted reasoning item。
 
 ### thinking / tool continuity 边界
 
-no-op 工具载体的目的不是让服务端完全无感，而是避免 `user` reminder 把当前 assistant 工具循环切成新的用户回合。对 Anthropic、Gemini、OpenAI 这类带 thinking block、thought signature 或 reasoning item 的 provider，目标请求形态应保持“assistant 产生工具调用，随后收到对应工具结果”的语义，而不是“用户中途插入新消息”。
+no-op 工具载体的目的不是让服务端完全无感，而是避免基础 `user` reminder 把当前 assistant 工具循环切成新的用户回合。对 Anthropic、Gemini、OpenAI 这类带 thinking block、thought signature 或 reasoning item 的 provider，基础请求形态应保持“assistant 产生工具调用，随后收到对应工具结果”的语义，而不是“用户中途插入新消息”。
 
-OpenCode materialization 层接受 projection 生成的工具调用/结果对，并把它转换成 provider 合法的 tool-use / tool-result 结构。回归测试必须证明：no-op reminder 不是普通 user text，而是合法且闭合的工具调用结果对。
+cpmark synthetic user 是高位强化提醒的明确例外：它只在完整工具结果之后开始新的用户回合，不破坏工具调用闭合性；实际 provider 的分组兼容性仍属于 live verification 边界。
+
+OpenCode materialization 层接受 projection 生成的工具调用/结果对，并把它转换成 provider 合法的 tool-use / tool-result 结构。回归测试必须证明：基础 no-op reminder 是合法且闭合的工具调用结果对，选中的 cpmark user 位于对应 notice 和 inspect 之后。
 
 ## Token 口径
 
@@ -65,7 +68,7 @@ OpenCode materialization 层接受 projection 生成的工具调用/结果对，
 
 hard reminder 在基础正文后追加动态指标。例如，提醒锚点处有 150000 词元的可压缩原文时显示：
 
-> 当前可压缩原文共 150000 词元，建议本轮标记覆盖超过 100000 词元。按完整任务选区；符合条件的内容不足时说明原因，优先保留仍需使用的上下文。
+> 当前可压缩原文共 150000 词元，建议本轮标记覆盖超过 100000 词元。按完整任务选区；符合条件的内容不足时说明原因。必须保留仍需要的项目规则、指引、任务文件，优先保留仍需使用的上下文。
 
 提醒正文自动填入实际统计值：原文量是提醒锚点及此前当前可见 compressible 原文的策略词元合计，与 hard 阈值使用同一口径；建议量按原文量的三分之二向下取整。两种 hard 提醒均使用该规则，soft 正文保持不变。计算只读取锚点前缀，后续消息增长不改写未变化前缀中的指标。
 
@@ -123,15 +126,15 @@ delete inspect 的 compressible 行可用于 compact 选区，referable 行用�
 
 ## cpmark 用户提醒
 
-`reminder.cpmarkThreshold` 是正整数，默认 `190000`。异步面板统计发布成功后，使用同一份统计判断：`del + comp > cpmarkThreshold + fixed` 时发送一次提醒；发送成功后进入等待回落状态，直到 `del + comp <= cpmarkThreshold + fixed - 30000` 才重新激活。等于上限不触发，等于下限重新激活，reasoning 不参与计算。
+`reminder.cpmarkThreshold` 是正整数，默认 `190000`。cpmark 不读取异步面板统计，也不独立产生提醒节奏，而是在每个实际生成的 soft/hard reminder 锚点按同一次基础投影的可见前缀判断：`del + comp > cpmarkThreshold + protected`。等于上限不过线，reasoning 不参与计算。
 
-提醒正文使用 `<system-reminder>` 外框，固定为“别忘了cpmark，这次不用调用inspect，用之前的就好。cpmark完继续之前的任务。如果之前的任务已结束，同样结束。如果上一轮已经完成cpmark，且成功标记的token总数已达到预期，则忽略本次压缩提醒。”，使用 `client.session.prompt` 的 `noReply: true` 写入 `synthetic: true` 的真实用户消息，不启动回复，不附带 inspect。界面不显示该用户消息正文，后续模型请求仍按普通 user 文本接收。已经发出的模型请求不会被追加入此消息，后续读取历史时才能看到；旧 inspect 清单可能未覆盖后来新增的消息。
+三桶前缀与面板口径一致：`del` 是锚点及此前已应用的 compact 摘要词元量；`comp` 是可见 compressible canonical 消息的策略词元量；`protected` 是 system、受保护 user 和 delete replacement 的可见词元量。后续消息增长不改写未替换前缀中的判定，replacement 自身改变前缀不属于此保证。
 
-统计调度按会话串行处理，待处理投影合并为最新版本；计算或落盘期间被新投影替代的统计不发送提醒。激活状态保存在各会话 sidecar 的 `schema_meta` 键 `cpmark_reminder_armed` 中，初始激活，重启后沿用。发送失败不关闭激活状态，下次统计发布时重试；错误写入运行诊断。宿主消息写入和 sidecar 状态更新属于两个独立写入，发送成功但响应丢失或状态保存前进程退出时，后续可能重复提醒。
+只有实际生成 reminder 且过线的锚点才增加高位序号。第 1、4、7……条高位 reminder 保留原有 no-op 和 inspect，并在它们的完整工具结果之后附加 `source = "synthetic"`、`role = "user"` 的 cpmark artifact。任一投影位置未过线都会将当前高位序号清零，之后重新过线时从第 1 条重新计数；replacement 清理旧 reminder 时，对应 user 一并消失，并按新的有效投影重建序号。
 
-发送前读取当前会话历史，从最新用户消息继承 `agent`（代理）、`model`（模型）、`variant`（推理档位）和 `tools`（工具设置），避免提醒消息使会话回退到默认设置。历史读取失败或没有用户消息时不发送，保持激活状态，等待下次统计发布重试。
+提醒正文使用 `<system-reminder>` 外框，固定为“别忘了cpmark，这次不用调用inspect，用之前的就好。cpmark完继续之前的任务。如果之前的任务已结束，同样结束。如果上一轮已经完成cpmark，且成功标记的token总数已达到预期，则忽略本次压缩提醒。”。no-op 和 inspect 继续提供动态覆盖目标与选区清单，user 只负责强化执行、避免重复 inspect，并在已达到预期时允许忽略提醒。
 
-此提醒独立于 soft/hard 提醒、toast 和 `allowDelete`，不会发起压缩；宿主保存的提醒随正常历史重放进入后续投影。
+cpmark user 的 text part 标记为 `synthetic: true`，visible id 由 reminder 锚点和 milestone 稳定派生。新实现不调用 `client.session.prompt`，不写 canonical history，也不维护 sidecar 激活状态；已经存在于旧宿主历史中的真实 cpmark user 不删除，仍按 canonical user 正常重放。cpmark 本身不会发起压缩，后续处理仍依据同一锚点的 no-op 正文和 inspect 清单。
 
 ## 大批量替换后的全局审视
 

@@ -83,9 +83,11 @@ SQLite 中仍保留“该 mark 曾存在并被结果消费”的事实，不等�
 
 ## Reasoning part 语义
 
-OpenCode 历史中的 reasoning 内容以 `type: "reasoning"` part 表示，正文在 `text` 字段中。投影层保留 reasoning part 的结构化字段，不应把它降级成普通 text，也不应删除它。
+OpenCode 历史中的 reasoning 内容以 `type: "reasoning"` part 表示，正文在 `text` 字段中。投影层保留 reasoning part 的结构化字段，不应把它降级成普通 text，也不应删除整个 part。
 
-部分 provider 的 thinking / interleaved 模式要求最终 API 请求中带回 `reasoning_content` 或 `reasoning_details` 字段。该字段名属于 provider 请求 materialization 语义，不是 OpenCode part 的字段名；projection 只负责保留 `reasoning` part，不能在 compaction / replay / rendering 过程中丢失其 `text` 内容。
+部分 provider 的 thinking / interleaved 模式要求最终 API 请求中带回 `reasoning_content` 或 `reasoning_details` 字段。该字段名属于 provider 请求 materialization 语义，不是 OpenCode part 的字段名；projection 只负责保留 `reasoning` part，除下述确定性前缀清理外，不能在 compaction / replay / rendering 过程中丢失其 `text` 内容。
+
+最终 materialization 对不含签名 metadata 的明文 reasoning，复用正文开头的 visible-id 清理规则，仅删除 `text` 位置 0 的单个可见消息 ID 前缀，不扫描中间文本。若 `metadata` 的对象或数组中嵌套包含 `signature` 或 `thoughtSignature` 键，则保留该 reasoning 的原始 `text`，避免改变 provider 签名对应的输入。该清理只覆盖 `text`；`metadata`、加密 reasoning 内容及其他 provider-specific 字段必须原样保留。
 
 当原始跨度被 result-group replacement 覆盖时，原始 reasoning part 会随原始消息一起被隐藏；replacement assistant message 必须补一个 `type: "reasoning"`、`text: "compressed"` 的 reasoning part，避免 thinking 模式下压缩后的消息缺少 reasoning 内容。
 

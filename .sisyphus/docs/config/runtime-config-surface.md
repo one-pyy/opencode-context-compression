@@ -62,7 +62,7 @@
 
 `reminder.hdelete` 是正整数，默认 `60000`，可独立于 soft/hard 设置。它在已有提醒产生时决定是否追加退役指令，不新增提醒触发条件。具体计数与严格大于判断见 [摘要退役追加指令](../compaction/reminder-system.md#摘要退役追加指令)。
 
-`reminder.cpmarkThreshold` 控制无需回复的用户提醒，省略时使用默认值；触发、回落重新激活和消息保存契约见 [cpmark 用户提醒](../compaction/reminder-system.md#cpmark-用户提醒)。
+`reminder.cpmarkThreshold` 控制 reminder 锚点的 cpmark 高位判定，省略时使用默认值；三桶前缀、第 1、4、7 条高位 reminder 附加 synthetic user、回落重置和 projection-only 契约见 [cpmark 用户提醒](../compaction/reminder-system.md#cpmark-用户提醒)。
 
 `promptPath` 用于 compact；`deletePromptPath` 用于 delete，省略时加载仓库资产 `prompts/delete.md`。两者路径都相对插件仓库根目录解析，也接受绝对路径。delete 文件缺失、空白或包含未展开模板变量时加载失败，不使用 compact prompt 替代。新增字段不改变 `allowDelete` 的值。
 
