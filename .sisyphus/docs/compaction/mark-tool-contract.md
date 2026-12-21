@@ -35,7 +35,7 @@
 - `from` 与 `to` 是双闭区间端点，端点消息自身也包含在目标范围内
 - `from` 与 `to` 解析到目标范围：宿主消息端点按 `seq6 + base62` 定位；`referable` 区间标记必须唯一匹配当前结果组的片段标记，再按 `seq6` 解析到它覆盖的来源消息，可直接用于跨已压缩范围选区。两种端点都必须完整覆盖范围内的摘要片段
 - `from` 与 `to` 的书写形态是 `<visible-type>_<seq6>_<base62>`；replay 不把 `visible-type` 当作长期身份字段：宿主消息端点按稳定的 `seq6 + base62` 定位，`referable` 端点先按标记 id 匹配当前结果组、再按 `seq6` 定位。身份层规则见 [visible id 系统](../projection/visible-id-system.md#mark-端点匹配规则)
-- 工具说明要求调用时带类型前缀，解析仍兼容带前缀与裸宿主端点。从 inspect 清单选区时，compact atom 与 `kind=compressible` 端点补 `compressible_`，`kind=user` 端点补 `protected_`，fragment 端点保留 `referable_`；序号与校验后缀原样复制。
+- 工具说明要求调用时带类型前缀，解析仍兼容带前缀与裸宿主端点。从 inspect 清单选区时，compressible 行端点补 `compressible_`，referable 行保留完整端点。受保护消息不在清单中，使用其宿主端点时从上下文照抄含 `protected_` 前缀的标识。序号与校验后缀原样复制。
 - 端点无法解析到宿主消息、或 `referable` 端点匹配不到当前结果组片段（含过期与多义）时，该次调用不创建 mark，并按失败结果呈现
 - 成功调用时立即返回随机 `mark id` 和范围词元估计 `tokenCount`，计数口径见下文
 - `mode=delete` 且当前策略不允许 delete 时，返回错误结果

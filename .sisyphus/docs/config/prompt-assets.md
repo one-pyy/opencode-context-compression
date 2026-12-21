@@ -39,6 +39,8 @@ delete 使用独立 prompt 资产 `prompts/delete.md`，实施状态见 [删除�
 
 ## Reminder Prompt
 
+常驻提示负责判断信息价值和恢复责任。会话开头与提醒在操作前强调保护在用材料、检查遗漏和继续原任务；具体清单格式由 `compression_inspect` 说明，选区、摘要覆盖与冲突重试由 `compression_mark` 说明。退役时由 `context-retire` 指导本地留存与核对，避免多份提醒分别维护同一套操作流程。
+
 四个基础 reminder prompt 文件：
 
 - `prompts/reminder-soft-compact-only.md`
