@@ -164,45 +164,17 @@ sections / atoms 只说明当前投影中的结构和 token 数。模型仍需�
 
 跨段选区时，hint 应明确指定关键事实、精确参数、用户约束、决定、证据限制和未决事项；有独立资料时附完整路径和用途。普通 compact 可直接保留选区内明确结论，无须先复制到文件；需要完整原件、跨会话交付或独立恢复的材料按用途维护已有载体，临时工作文档就地更新当前内容。完整规则见[内容保留与持久化](../compaction/mark-tool-contract.md#内容保留与持久化)。保留项必须进入最终 `compression_output`，仅出现在 `plan` 或 `explanation` 不算保留。hint 不能代替事实核对、伪造事实或把助手建议升级为用户授权；delete 的有效信息保留与留存要求见 [目标与保留标准](../compaction/allow-delete.md#目标与保留标准)。
 
-### 三类 hint 指令
+### 主模型与压缩模型怎样协作
 
-**1. 任务完成 / 已外化**
+主模型结合整个任务指出：哪些发现改变了对问题的理解，只留结论会让接手者误判什么。尤其要说明暂时放弃一个方案的原因，以及哪些已知条件变化会使它值得重新考虑。写出选区本身无法提供的背景，不必先把整段材料总结一遍。
 
-告诉压缩引擎某段工作已完成或中间材料已经转移到别处，中间步骤可以降级为超链接。
+压缩模型回到选区，核对支持或限制判断的事实、比较和反例，把关键依据和结论一起写入替换正文。原始材料、主模型补充和未经证实的解释分别表述。依据缺失时说明未知，不替原执行者补造理由。两种模式的具体约束见[提示词资产](../config/prompt-assets.md)。
 
-- `Task completed. Bug fixed. Compress to: root cause and fix. All investigation can be reduced to file paths only.`
-- `Search dumps externalized to .sisyphus/tmp/work/search-2026-w19.md — keep path and purpose, drop dump bodies.`
+工作完成说明执行状态；明细已另存说明哪里可以找回资料。判断是否仍适用，要看当时的前提和后续更正。即使一个方案已放弃，排除它的反例仍可能值得保留。只有明确另存的明细可以用文件入口代替，路径不能代替判断依据。
 
-**2. 必须保留**
+例如，仅写“调查完成，采用全量查询，不建索引”容易被理解为长期禁用索引。更有用的 `hint` 是：
 
-命名必须保留的实体、决策或约束。压缩引擎会把被命名的项目视为 MUST KEEP，即使它们按默认原则可以被总结。
-
-- `Preserve candidate names: Mini Shai-Hulud, NuGet malicious packages, Antel TuID, FastSim.`
-- `Keep de-prioritization rationale for each rejected option.`
-- `Preserve user-stated constraints and the final agreed scope.`
-
-**3. 丢弃授权**
-
-明确授权压缩引擎简化某类冗长内容。
-
-- `Do not preserve each search result verbatim.`
-- `Compress intermediate exploration steps.`
-- `Summarize trial-and-error, detail only the final approach.`
-
-### 如何写一个好的 hint
-
-- 从你（调用者）的任务视角出发：哪些已完成、哪些还要复用、哪些只是过程证据
-- 命名重要实体（路径、候选名、决策），不要用"保留重要内容"这种模糊措辞
-- 如果有外化文件，明确说出路径和用途
-- 可以混合三类指令于同一 hint
-
-**示例组合**：
-
-```
-Task completed. Compress three-round hidden-CTI search output. Intermediate results externalized to .sisyphus/tmp/compression/2026-05-13_cti-search.md; keep path and purpose, do not preserve full search summaries. Preserve candidate names: Mini Shai-Hulud, malicious NuGet, Antel TuID, FastSim, Vietnam investment fraud, QLNX. Also preserve duplicate/de-prioritization decisions.
-```
-
-这个例子包含：任务完成声明、外化引用、命名保留清单、丢弃授权。
+> 当前只有 100 条记录，实测全量查询满足等待要求。助手判断维护增量索引不划算，暂未采用，并非用户禁止。保留数据规模、实测范围和取舍理由；规模或等待要求变化时值得重新比较。省略重复查询日志。
 
 ## 返回行为
 

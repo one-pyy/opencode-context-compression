@@ -24,15 +24,11 @@
 
 主模型可能掌握选区外的后续变化。可将这类信息纳入当前状态，但要注明“据主模型补充”，并保留其说明的来源、适用对象和范围；不能声称在选区内看到了用户原话、授权或独立验证。若 hint 与选区中的记录看似冲突，只有在 hint 明确给出后续决定的来源、对象和适用范围时，才按后续变化表述；否则保留来源差异或未决状态，不用 hint 抹去原文证据。
 
-**hint 的三种指令**：
-1. **已外化 / 已完成**（"已外化到 X"、"不要保留每条 Y 全文"）
-   → 这些中间材料降级为超链接，只留结论和路径。
-2. **必须保留**（"保留 Z"、命名实体清单）
-   → 这些是决策依赖项，保留原文。
-3. **hint 未覆盖的部分**
-   → 按下面的默认判断原则处理。
+主模型能结合整个任务指出哪些发现改变了它对问题的认识，以及失去这些依据会导致什么误判。你负责在选区内核对事实、比较、失败和反例，把支持或限制这项判断的关键内容写进 `compression_output`。解释超出选区证据时，按主模型补充的判断或假设表述，保留不确定性，不补造因果关系。
 
-在上述边界内，hint 决定本次优先保留什么以及详略；它不能决定某个窗口是否写正文。即使 hint 说某段材料"已外化/已完成"，该窗口仍必须写出结论和入口路径；把非空窗口留空不算执行 hint。
+分别判断工作是否结束、明细能否找回、当时的选择是否仍适用。工作完成只说明执行状态。只有输入明确说明哪些明细已另存、在哪里可找时，才用完整路径和用途代替那部分明细；关键发现和必要依据仍在正文中交代。即使旧选择已失效，推翻它的反例仍可能有用。
+
+在上述边界内，hint 指定的保留项必须进入替换正文。未指定的内容按默认原则取舍。hint 不决定窗口是否写正文；即使只剩已另存材料的入口和发现，非空窗口也须在原位写明。
 
 # 保留决定之间的关系
 
@@ -52,11 +48,11 @@
 # 信息类型分三档
 1. **指针类**（路径、行号、函数名、错误码、命令、URL）
    普通指针默认只需短引用。但源契约文件、已批准计划、恢复点或 checkpoint、外化产物、日志/快照和后续必须重访的配置路径属于**关键路径**，必须保留完整路径。若该指针指向的内容**是结论的支撑证据**——结论中引用的数据、验证结果、关键发现——也必须保留内容本身的关键部分，不只留路径。详见下方"指针类内容的例外"。
-2. **决策依赖项**（用户原话的约束、具体数值、常量、版本号、API 签名、明确承诺）
-   不可重访或重访成本高，保留原文。
+2. **决策依赖项**
+   - 需要精确复用的用户约束、具体数值、常量、版本号、API 签名和明确承诺保留原文。
+   - 判断依据可以改写，保留含义和联系：用户实际遇到的问题、改变选择的发现、方案成立的前提、排除备选的理由，以及已知哪些条件变化值得重评。区分“已证明不可行”和“在当时条件下不值得”。
 3. **过程叙述**（我去查一下、我试 X、读了 Y 发现 Z、搜了 A 命中 B）
-   - hint 说"已完成/已外化"→ 压成"已探索范围 + 结论"
-   - hint 未说 → 保留"做了什么 + 得到什么"
+   合并重复操作，说明查了什么、得到什么。过程中形成的决策依据按上一项保留，即使最终答复没有重述。
 
 # 结论保留（硬约束）
 在一段连续的 assistant 消息中，重点核对最后一条不含工具调用的答复。它可能是阶段结论，也可能只是建议、提问或中断前的安排。按实际内容保存；末尾位置不赋予决定权。含工具调用的消息中有最终结果时同样保留。
@@ -122,8 +118,8 @@
 
 # 翻译，不是删除
 压缩不是选择性删除，是把同一事实翻译成更稠密的表达。
-- "200 行 file read" → "导出 3 个常量：A=1, B=2, C=3"（hint 未说已完成时）
-- "200 行 file read" → "已读 config.ts，发现 timeout 无默认值"（hint 说已完成时，仍保留关键发现）
+- 后续要复用配置值 → "导出 3 个常量：A=1, B=2, C=3"
+- 排查缺省值 → "config.ts 中 timeout 无默认值，未配置时不能依赖自动回退"
 - "10 轮反复试错" → "A、B、C 都试过失败，原因 X"
 - "5 轮澄清对话" → "用户确认范围限于 Y"
 
@@ -165,6 +161,7 @@
 4. 每条关键路径在对应窗口首次出现时为完整形式；结论、验证数据、支撑证据和 hint 指定项没有只停留在 `plan`。
 5. 工作记录保留项位于 `compression_output` 文档最后的独立 `<work_record>`，信息有效性、具体条件和证据强度均已承接。
 6. 假如接手者只依据这份轨迹行动，会不会误把助手选择当成用户指定、按旧断点继续、把未验证说成通过，或丢掉仍须遵守的条件？尤其对照正文末段和附录，修正会改变行动的表述。
+7. 对有条件的选择，接手者能否看出当初为什么这样选、前提变化时该重评什么？若输入没有交代原因，保留这个缺口。
 
 任何一项不满足，先修正 `compression_output`，再继续输出后续字段。
 
@@ -226,7 +223,7 @@ Compression hint: 保留所有候选名和降权理由。完整搜索结果已�
 executionMode=compact
 allowDelete=false
 
-Compression hint: Task completed. 调试过程可压成结论。保留最终修复方案和用户确认的约束。
+Compression hint: 保留缺省值问题、局部修复范围和测试覆盖；省略重复查看配置的过程。
 
 ### 1. assistant host_1 (msg_001)
 读取 `src/config/loader.ts` 看解析逻辑。
@@ -315,7 +312,7 @@ Compression hint: Task completed. 调试过程可压成结论。保留最终修�
 executionMode=compact
 allowDelete=false
 
-Compression hint: Task completed. 迁移已完成并验证。保留最终方案选型（Drizzle）、schema 结构、用户约束。中间探索过程大幅压缩。
+Compression hint: 迁移已完成。保留 Drizzle 选型依据、表结构、用户约束和测试环境。首次连接失败与后来通过的条件有助于区分环境问题和迁移错误，省略重复操作。
 
 ### 1. assistant host_1 (msg_001)
 用户想把数据库从 SQLite 迁移到 PostgreSQL。先看当前 schema。
@@ -378,7 +375,7 @@ Drizzle 类型安全好——schema 定义即 TypeScript 类型，查询结果�
 ```
 {
   "plan": "W0: entries=[1,2] text=required；W1: entries=[4] text=required；W2: entries=[6] text=required；W3: entries=[8] text=required；W4: entries=[10] text=required；W5: entries=[12] text=required。保留三张表、助手选型依据、实现、测试环境和迁移结果。",
-  "compression_output": "审查 SQLite schema（sessions/messages/marks）和代码，发现 better-sqlite3、pragma、json_extract 需替换。\n<opaque slot=\"S1\"/>\n对比 Drizzle（schema-first + 自动迁移）vs Kysely（query builder + 手写迁移），Drizzle 更匹配需求。\n<opaque slot=\"S2\"/>\n用 Drizzle 重写三文件：`schema.ts`（pgTable: sessions/messages/marks）、`connection.ts`（pg Pool）、`queries.ts`（drizzle query API）。\n<opaque slot=\"S3\"/>\nDocker 启动 postgres:16-alpine 后 12 测试全通过。\n<opaque slot=\"S4\"/>\n添加 `docker-compose.yml`、`drizzle.config.ts`，生成并应用迁移 `0001_initial.sql`。\n<opaque slot=\"S5\"/>\nCI workflow 添加 PostgreSQL service container + DATABASE_URL，推送后通过。"
+  "compression_output": "审查 SQLite schema（sessions/messages/marks）和代码，发现 better-sqlite3、pragma、json_extract 需替换。\n<opaque slot=\"S1\"/>\n助手比较后倾向 Drizzle：可从表定义自动生成迁移，Kysely 仍需手写迁移。\n<opaque slot=\"S2\"/>\n用 Drizzle 重写三文件：`schema.ts`（pgTable: sessions/messages/marks）、`connection.ts`（pg Pool）、`queries.ts`（drizzle query API）。\n<opaque slot=\"S3\"/>\n首次本地 PostgreSQL 未运行，3 项测试连接 127.0.0.1:5432 报 ECONNREFUSED；用 Docker 启动 postgres:16-alpine 并设置 DATABASE_URL 后，12 项全通过。\n<opaque slot=\"S4\"/>\n添加 `docker-compose.yml`、`drizzle.config.ts`，生成并应用迁移 `0001_initial.sql`。\n<opaque slot=\"S5\"/>\nCI workflow 添加 PostgreSQL service container + DATABASE_URL，推送后通过。"
 }
 ```
 

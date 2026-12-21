@@ -139,7 +139,8 @@ export function createCompressionMarkTool(
       "Delete can consume complete applied compact summaries plus uncovered originals. Include each summary fragment in full. A summary fragment shows up in context as a `[referable_...~referable_...]` range: pass those two markers as the range endpoints to consume it (a `compression_inspect` call with `mode=delete` lists each fragment's marker pair as its `from` and `to`), or use host visible IDs that bracket the whole fragment (the nearest visible messages before and after it). Either way the fragment must be covered completely. Write and verify still-valid requirements, preferences, conclusions, evidence boundaries and unresolved work in discoverable project-local files before marking; include file paths and essential current facts in hint. Once delete takes effect, compression_recall cannot retrieve its source range. Age or completion alone does not justify deletion. If the assembled input is too large, split it into independent legal ranges; a failed attempt leaves existing content available.\n\n" +
       "## 如何写 hint\n" +
       "你能看到整个当前上下文，后台压缩模型收到的是本次选区的材料。插件把你的 hint 作为 `Compression hint:` 放在选区正文之前。后台模型据此对照原文、决定详略、整理工作记录。只有它返回的 `compression_output` 用于替换，插件不会把 hint 自动附到摘要里。\n\n" +
-      "想象接手者只看到压缩后的内容：他可能误判什么，因而下一步做错什么？把会改变判断的信息直接写进 hint，而不只写‘保留重要决定’。\n" +
+      "这段工作让你对问题有了什么新的认识？哪些发现改变了原先的理解或选择？再想象接手者只看到压缩后的内容：他可能误判什么，因而下一步做错什么？\n\n" +
+      "把仅凭结论难以还原、又会影响后续判断的联系直接写进 hint。即使是助手自己的判断，也说清依据和局限：某个备选是被证据否定，还是当时缺少依赖、成本不合算？若已知什么变化会让它值得重评，一并指出。没有依据就保留未知。让后台模型核对和整理原文，无须先写一遍完整摘要。\n\n" +
       "- 必须继承什么：说清谁要求或批准了什么、为什么、适用条件与权限边界。写出关键事实和精确参数、验证结果及未证明的部分、必要的失败结论、未决项。引用已保存材料时给出完整路径、用途和接续所需的结论。\n" +
       "- 哪些认识已改变：选区外有后续更正时，注明是主模型补充，写明来源、对象、适用范围和替代关系。分清用户决定、助手建议和实测事实；依据不足就保留分歧或未知。\n" +
       "- 哪些过程可以省略：说明可压成结论的探索、已失效的安排或已另存的明细。整段无保留项时说明原因。未指定的内容由后台模型按默认规则取舍。\n\n" +
@@ -150,7 +151,7 @@ export function createCompressionMarkTool(
       '  "mode": "compact",\n' +
       '  "from": "compressible_000123_ab",\n' +
       '  "to": "compressible_000130_q7",\n' +
-      '  "hint": "保留压力验收实测 855.89 秒，超过 600 秒上限，耗时未通过；业务结果核对通过。主模型补充：用户在选区后明确，本轮仅用该指标检验重构，若仅压力场景超时且未定位共用缺陷，记录差距并停止专项优化。此决定取代助手此前的继续调优计划，不取消验收标准。省略重复计时日志。"\n' +
+      '  "hint": "用户日常反复试参、比较结果；5008 股高密度调仓用于检验架构承载能力。助手判断，反复压低这个易测指标未必改善日常体验。保留实测 855.89 秒超过 600 秒上限，耗时未通过，业务结果核对通过。主模型补充：用户随后明确，仅压力场景超时且未定位共用缺陷时，记录差距、停止专项优化，取代助手原调优计划，不取消验收标准。若发现日常试参也受同一缺陷影响，值得重评投入。省略重复计时日志。"\n' +
       "}\n" +
       "```\n\n" +
       "## What happens after:\n" +
@@ -169,7 +170,7 @@ export function createCompressionMarkTool(
         "The visible message ID where the range ends (format: <visible-type>_<seq6>_<check_sum>, with a 2-character checksum suffix)"
       ),
       hint: tool.schema.string().trim().min(1).describe(
-        "交给后台压缩模型的取舍说明。按「如何写 hint」写明必须继承的具体结论、来源与限制，补充选区外更正，指出可省略的过程。"
+        "交给后台压缩模型的取舍说明。按「如何写 hint」写明必须继承的认识、判断依据、来源与限制，指出已知的重评条件、选区外更正和可省略的过程。"
       ),
     },
     async execute(args, context) {
