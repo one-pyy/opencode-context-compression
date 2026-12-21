@@ -44,7 +44,7 @@ export function createStaticReminderService(
 }
 
 export const CPMARK_REMINDER_TEXT = `<system-reminder>
-别忘了cpmark，这次不用调用inspect，用之前的就好。cpmark完继续之前的任务。如果之前的任务已结束，同样结束。如果上一轮已经完成cpmark，且成功标记的token总数已达到预期，则忽略本次压缩提醒。
+别忘了cpmark。若上一轮成功标记的覆盖量已达到预期，忽略本次提醒。已有 inspect 清单足够时直接复用。标记前完成「压缩前任务」，按 compression_mark 工具说明写好 hint。处理后继续原任务；原任务已结束则结束。
 </system-reminder>`;
 
 const CPMARK_USER_REMINDER_INTERVAL = 3;

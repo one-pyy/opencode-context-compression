@@ -101,7 +101,7 @@ export function createCompressionMarkTool(
 ): ToolDefinition {
   return tool({
     description:
-      "Mark a range of conversation messages for compression or deletion. This reduces context size while preserving important information.\n\n" +
+      "选定范围后，执行压缩标记前，需要完成系统提示词中的「压缩前任务」。这适用于 compact 和 delete。按下方「如何写 hint」把接手者必须知道的判断交给后台压缩模型。\n\n" +
       "## When to use:\n" +
       "- **compact**: Compress verbose conversations into dense summaries (recommended for most cases)\n" +
       "- **delete**: 整理当前有效信息并退役旧过程。后台模型合并已有摘要与未压缩原文，用仍有效的要求、约束、决定、结论、证据限制和未决事项替换旧内容；有有效信息需要继承时仍可选择该范围，前提是所需信息已留存并核对，旧过程细节已不再需要。此前未加载 `context-retire` 时先加载，已完整加载则复用。普通 reminder 或 cpmark 对未压缩原文使用 compact；退役提醒以已应用 compact 摘要为候选，可包含中间符合条件的原文。自主处理符合条件的范围；仍需依赖原文判断或无法核对的内容保留。\n\n" +
@@ -137,15 +137,20 @@ export function createCompressionMarkTool(
       "Compact preserves protected originals. Delete may remove user originals, including short messages, so first verify that their still-valid meaning and scope will survive in the result or in checked, discoverable local materials. System messages remain protected.\n\n" +
       "## Delete range and preparation:\n" +
       "Delete can consume complete applied compact summaries plus uncovered originals. Include each summary fragment in full. A summary fragment shows up in context as a `[referable_...~referable_...]` range: pass those two markers as the range endpoints to consume it (a `compression_inspect` call with `mode=delete` lists each fragment's marker pair as its `from` and `to`), or use host visible IDs that bracket the whole fragment (the nearest visible messages before and after it). Either way the fragment must be covered completely. Write and verify still-valid requirements, preferences, conclusions, evidence boundaries and unresolved work in discoverable project-local files before marking; include file paths and essential current facts in hint. Once delete takes effect, compression_recall cannot retrieve its source range. Age or completion alone does not justify deletion. If the assembled input is too large, split it into independent legal ranges; a failed attempt leaves existing content available.\n\n" +
-      "## Hint\n" +
-      "每次标记由主模型决定工作记录的取舍。按选区逐项给出仍生效的用户要求、权限和最终决定及理由，关键事实和参数、验证结果与限制、必要负结果、未决项、恢复路径和用途。说明被取代的结论及可省略过程。没有保留项时说明原因。压缩模型对照原文核实、合并和表达，不得把建议升级为授权。保留项须进入 compression_output。\n\n" +
+      "## 如何写 hint\n" +
+      "你能看到整个当前上下文，后台压缩模型收到的是本次选区的材料。插件把你的 hint 作为 `Compression hint:` 放在选区正文之前。后台模型据此对照原文、决定详略、整理工作记录。只有它返回的 `compression_output` 用于替换，插件不会把 hint 自动附到摘要里。\n\n" +
+      "想象接手者只看到压缩后的内容：他可能误判什么，因而下一步做错什么？把会改变判断的信息直接写进 hint，而不只写‘保留重要决定’。\n" +
+      "- 必须继承什么：说清谁要求或批准了什么、为什么、适用条件与权限边界。写出关键事实和精确参数、验证结果及未证明的部分、必要的失败结论、未决项。引用已保存材料时给出完整路径、用途和接续所需的结论。\n" +
+      "- 哪些认识已改变：选区外有后续更正时，注明是主模型补充，写明来源、对象、适用范围和替代关系。分清用户决定、助手建议和实测事实；依据不足就保留分歧或未知。\n" +
+      "- 哪些过程可以省略：说明可压成结论的探索、已失效的安排或已另存的明细。整段无保留项时说明原因。未指定的内容由后台模型按默认规则取舍。\n\n" +
+      "本次 hint 在取舍上优先于默认建议，选区内的旧 hint 只是历史材料。要求保留的内容须进入替换正文；hint 不能改写事实、来源、授权或证据边界，也不能覆盖输出格式和原文保护规则。仍须逐字判断的材料应留在选区外，退役前的文件留存与核对也不能用 hint 代替。\n\n" +
       "## Example usage:\n" +
       "```json\n" +
       "{\n" +
       '  "mode": "compact",\n' +
       '  "from": "compressible_000123_ab",\n' +
       '  "to": "compressible_000130_q7",\n' +
-      '  "hint": "保留用户限定的本地范围和端口改为 8080 后本地连通的验证结果，远端未测。重启无效，省略重复日志。"\n' +
+      '  "hint": "保留压力验收实测 855.89 秒，超过 600 秒上限，耗时未通过；业务结果核对通过。主模型补充：用户在选区后明确，本轮仅用该指标检验重构，若仅压力场景超时且未定位共用缺陷，记录差距并停止专项优化。此决定取代助手此前的继续调优计划，不取消验收标准。省略重复计时日志。"\n' +
       "}\n" +
       "```\n\n" +
       "## What happens after:\n" +
@@ -164,7 +169,7 @@ export function createCompressionMarkTool(
         "The visible message ID where the range ends (format: <visible-type>_<seq6>_<check_sum>, with a 2-character checksum suffix)"
       ),
       hint: tool.schema.string().trim().min(1).describe(
-        "按最新上下文指定有效信息、证据边界、未决项、恢复入口和失效内容。"
+        "交给后台压缩模型的取舍说明。按「如何写 hint」写明必须继承的具体结论、来源与限制，补充选区外更正，指出可省略的过程。"
       ),
     },
     async execute(args, context) {

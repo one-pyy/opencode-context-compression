@@ -132,7 +132,7 @@ delete inspect 的 compressible 行可用于 compact 选区，referable 行用�
 
 只有实际生成 reminder 且过线的锚点才增加高位序号。第 1、4、7……条高位 reminder 保留原有 no-op 和 inspect，并在它们的完整工具结果之后附加 `source = "synthetic"`、`role = "user"` 的 cpmark artifact。任一投影位置未过线都会将当前高位序号清零，之后重新过线时从第 1 条重新计数；replacement 清理旧 reminder 时，对应 user 一并消失，并按新的有效投影重建序号。
 
-提醒正文使用 `<system-reminder>` 外框，固定为“别忘了cpmark，这次不用调用inspect，用之前的就好。cpmark完继续之前的任务。如果之前的任务已结束，同样结束。如果上一轮已经完成cpmark，且成功标记的token总数已达到预期，则忽略本次压缩提醒。”。no-op 和 inspect 继续提供动态覆盖目标与选区清单，user 只负责强化执行、避免重复 inspect，并在已达到预期时允许忽略提醒。
+强化提醒使用 `<system-reminder>` 外框，正文见 [CPMARK_REMINDER_TEXT](../../../src/projection/reminder-service.ts)。它和基础提醒都指向常驻的「压缩前任务」及 `compression_mark` 的「如何写 hint」。已有清单覆盖所需范围和模式时直接复用；上一轮成功标记的覆盖量已达到预期时可忽略本次强化提醒。动态目标与选区清单仍由同一锚点的工具结果提供。
 
 cpmark user 的 text part 标记为 `synthetic: true`，visible id 由 reminder 锚点和 milestone 稳定派生。新实现不调用 `client.session.prompt`，不写 canonical history，也不维护 sidecar 激活状态；已经存在于旧宿主历史中的真实 cpmark user 不删除，仍按 canonical user 正常重放。cpmark 本身不会发起压缩，后续处理仍依据同一锚点的 no-op 正文和 inspect 清单。
 
