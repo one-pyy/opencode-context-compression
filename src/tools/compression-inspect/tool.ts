@@ -82,12 +82,12 @@ export function createCompressionInspectTool(
 ): ToolDefinition {
   return tool({
     description:
-      "Inspect token counts for a visible message range before deciding whether to call compression_mark. " +
+      "The context-compression reminder normally attaches the current inspect listing. If that listing covers the intended range, reuse it and do not call this tool yourself. Call this tool only when no reminder listing is available, new visible messages were added, or the intended range boundary changed. " +
       "Provide the to visible message ID as an inclusive upper bound. 成功清单使用 TSV，列为类型、起点、终点、token数；行按消息先后排列。统计区间不决定 mark 边界。" +
       "默认 compact 模式显示上界内首个至最后一个可压缩条目之间的 compressible 与 referable 区间，隐藏 protected 消息；protected 与 referable 均隔开连续原文区间。referable 行携带完整摘要端点，帮助检查已有覆盖。没有可压缩条目时返回空表。Set mergeAdjacent=false to receive per-message token counts. " +
       "delete 模式显示上界内所有 compressible 与 referable 区间，包括边缘摘要；两种模式均隐藏 protected 行，保护消息仍隔开连续原文区间。mergeAdjacent 不改变 delete 清单。类型沿用 compressible、referable；端点保持原 inspect 格式：原文用裸编号，摘要保留 referable 标记对。" +
       "提醒复用同一清单：compressible 用于 compact，referable 用于检查摘要退役。compact 原文使用策略 token 数，referable 和 delete 条目使用当前可见文本计数。表外总计为显示行之和，不等同于面板摘要计数；用户约束仍须从上下文核对。Reuse an attached listing when it covers the intended range. " +
-      "After inspecting a range, either call compression_mark or leave the range unchanged. " +
+      "After an exceptional direct inspection, either call compression_mark or leave the range unchanged. " +
       "Do not repeatedly inspect the same range unless new visible messages were added or the range boundaries changed. " +
       "compression_mark records a future compaction request; it does not immediately change the current visible context.",
     args: {

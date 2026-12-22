@@ -44,7 +44,7 @@ export function createStaticReminderService(
 }
 
 export const CPMARK_REMINDER_TEXT = `<system-reminder>
-别忘了cpmark。若上一轮成功标记的覆盖量已达到预期，忽略本次提醒。已有 inspect 清单足够时直接复用。标记前完成「压缩前任务」，按 compression_mark 工具说明写好 hint。处理后继续原任务；原任务已结束则结束。
+别忘了cpmark。若上一轮成功标记的覆盖量已达到预期，忽略本次提醒。提醒后附带的 inspect 清单是当前范围的首选依据，足够时直接复用，不要自行调用 compression_inspect。只有清单缺失、未覆盖新增消息或范围边界改变时，才例外调用 compression_inspect。标记前完成「压缩前任务」，按 compression_mark 工具说明写好 hint。处理后继续原任务；原任务已结束则结束。
 </system-reminder>`;
 
 const CPMARK_USER_REMINDER_INTERVAL = 3;
