@@ -6,6 +6,8 @@ import { createMemo, createSignal, onCleanup, onMount } from "solid-js"
 import { readFileSync } from "node:fs"
 import { dirname, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
+import { forkWithCompression } from "./runtime/cpfork.js"
+import type { SessionMessageEnvelope } from "./runtime/session-history.js"
 
 const ID = "opencode-context-compression:tui"
 
@@ -260,7 +262,54 @@ function CompressionPanel(props: { api: TuiPluginApi; sessionId: string }) {
   )
 }
 
+function registerCompressionFork(api: TuiPluginApi) {
+  // The pinned plugin declarations predate the host's keymap API.
+  const { keymap } = api as TuiPluginApi & {
+    keymap: { registerLayer(layer: { commands: typeof commands }): () => void }
+  }
+  let running = false
+  const currentSession = () => {
+    const route = api.route.current
+    return route.name === "session" && typeof route.params?.sessionID === "string" ? route.params.sessionID : undefined
+  }
+  const commands = [{
+    namespace: "palette", name: "compression.fork", slashName: "cpfork",
+    title: "完整分叉并继承压缩状态", category: "Session",
+    async run() {
+      api.ui.dialog.clear()
+      const sourceID = currentSession()
+      if (!sourceID) return api.ui.toast({ variant: "warning", message: "请先打开要分叉的会话。" })
+      const status = api.state.session.status(sourceID)
+      if (running || (status && status.type !== "idle")) {
+        return api.ui.toast({ variant: "warning", message: "请等待当前操作结束后再分叉。" })
+      }
+      running = true
+      try {
+        api.ui.toast({ variant: "info", message: "正在分叉完整会话并核对压缩状态…" })
+        const session = api.client.session
+        const sessionID = await forkWithCompression({
+          async messages(sessionID) {
+            const { data } = await session.messages({ sessionID }, { throwOnError: true })
+            // SDK v2 adds assistant error variants; history replay reads the shared message and part fields.
+            return data as readonly SessionMessageEnvelope[]
+          },
+          fork: async sessionID => (await session.fork({ sessionID }, { throwOnError: true })).data.id,
+        }, resolve(REPO_ROOT, "state"), sourceID)
+        if (currentSession() === sourceID) api.route.navigate("session", { sessionID })
+        api.ui.toast({ variant: "success", message: `已继承压缩状态：${sessionID}` })
+      } catch (error) {
+        api.ui.toast({ variant: "error", title: "分叉失败", duration: 12000,
+          message: error instanceof Error ? error.message : String(error) })
+      } finally {
+        running = false
+      }
+    },
+  }]
+  api.lifecycle.onDispose(keymap.registerLayer({ commands }))
+}
+
 const tui: TuiPlugin = async (api, options) => {
+  registerCompressionFork(api)
   const opts = options as Record<string, unknown> | undefined
   const cacheRaw = opts?.cacheBuckets
   const toolRaw = opts?.toolBuckets

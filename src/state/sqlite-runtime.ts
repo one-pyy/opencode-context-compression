@@ -16,6 +16,7 @@ export interface SqliteDatabase {
 
 export interface SqliteDatabaseOpenOptions {
   readonly enableForeignKeyConstraints?: boolean;
+  readonly readOnly?: boolean;
 }
 
 interface SqliteDatabaseConstructor {
@@ -39,7 +40,7 @@ interface BunSqliteDatabase {
 }
 
 interface BunSqliteDatabaseConstructor {
-  new (databasePath: string, options?: { readonly create?: boolean; readonly readwrite?: boolean }): BunSqliteDatabase;
+  new (databasePath: string, options?: { readonly create?: boolean; readonly readwrite?: boolean; readonly readonly?: boolean }): BunSqliteDatabase;
 }
 
 interface BunSqliteModule {
@@ -62,7 +63,7 @@ export function createSqliteDatabase(
 
   const bunSqlite = tryLoadBunSqliteModule();
   if (bunSqlite !== undefined) {
-    return createBunDatabaseAdapter(databasePath, bunSqlite);
+    return createBunDatabaseAdapter(databasePath, bunSqlite, options?.readOnly);
   }
 
   throw new Error("Failed to load a supported SQLite runtime. Neither node:sqlite nor bun:sqlite is available.");
@@ -104,11 +105,10 @@ function tryLoadBunSqliteModule(): BunSqliteModule | undefined {
   return cachedBunModule;
 }
 
-function createBunDatabaseAdapter(databasePath: string, sqlite: BunSqliteModule): SqliteDatabase {
-  const database = new sqlite.Database(databasePath, {
-    create: true,
-    readwrite: true,
-  });
+function createBunDatabaseAdapter(databasePath: string, sqlite: BunSqliteModule, readOnly = false): SqliteDatabase {
+  const database = new sqlite.Database(databasePath, readOnly
+    ? { readonly: true }
+    : { create: true, readwrite: true });
   let open = true;
   let inTransaction = false;
 
